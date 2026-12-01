@@ -29,6 +29,7 @@ global.api = {
   url: 'https://nexevo.boxmine.xyz',
   url2: 'https://api.delirius.online',
   url3: 'https://api-faa.my.id',
+  url4: 'https://putas.wisp.uno',
   key: 'NEX-Shizuka'
 }
 
