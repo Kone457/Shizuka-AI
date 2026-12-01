@@ -1,12 +1,22 @@
-
 import fetch from 'node-fetch'
 import axios from 'axios'
 import fs from 'fs'
-import yts from 'yt-search'
+import { searchYouTube } from 'ytsearch.js'
 
 const isUrl = (text) => /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\/[^\s]+$/i.test(text)
 const MAX_BYTES = 50 * 1024 * 1024
 const MAX_DURATION = 10 * 60
+
+function normalizeVideo(video) {
+  return {
+    ...video,
+    url: video.url || `https://www.youtube.com/watch?v=${video.id}`,
+    thumbnail: typeof video.thumbnail === 'string' ? video.thumbnail : video.thumbnail?.url || video.image || null,
+    timestamp: video.duration || '',
+    seconds: video.seconds || 0,
+    author: video.author || { name: 'Desconocido' }
+  }
+}
 
 async function buildContact(m, conn) {
   let thumb = null
@@ -212,8 +222,12 @@ const handler = async (m, { conn, command, text }) => {
     let link = text
     let selectedItem = null
     if (!isUrl(text)) {
-      const search = await yts(text)
-      if (!search.videos?.length) {
+      const search = await searchYouTube(text, {
+        type: 'video',
+        limit: 20
+      })
+      const videos = (search.videos || []).map(normalizeVideo)
+      if (!videos.length) {
         await conn.sendMessage(m.chat, {
           react: {
             text: '❌',
@@ -230,7 +244,7 @@ const handler = async (m, { conn, command, text }) => {
           }
         )
       }
-      selectedItem = search.videos.find(video => {
+      selectedItem = videos.find(video => {
         const seconds = getDurationSeconds(video.seconds || video.timestamp)
         return seconds > 0 && seconds <= MAX_DURATION
       })
@@ -300,8 +314,12 @@ const handler = async (m, { conn, command, text }) => {
       }
     } else {
       try {
-        const search = await yts(text)
-        const video = search.videos?.find(item => item.url === text) || search.videos?.[0]
+        const search = await searchYouTube(text, {
+          type: 'video',
+          limit: 20
+        })
+        const videos = (search.videos || []).map(normalizeVideo)
+        const video = videos.find(item => item.url === text) || videos[0]
         if (!video) {
           await conn.sendMessage(m.chat, {
             react: {
