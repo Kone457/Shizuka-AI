@@ -1,10 +1,13 @@
+
 import fetch from 'node-fetch'
 import axios from 'axios'
 import fs from 'fs'
 import yts from 'yt-search'
+
 const isUrl = (text) => /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\/[^\s]+$/i.test(text)
 const MAX_BYTES = 50 * 1024 * 1024
 const MAX_DURATION = 10 * 60
+
 async function buildContact(m, conn) {
   let thumb = null
   try {
@@ -40,6 +43,7 @@ END:VCARD`,
     }
   }
 }
+
 async function getSize(url) {
   if (!url) return 0
   try {
@@ -70,6 +74,7 @@ async function getSize(url) {
     return 0
   }
 }
+
 function formatSize(bytes) {
   if (!bytes || bytes <= 0) return 'Desconocido'
   const mb = bytes / (1024 * 1024)
@@ -79,6 +84,7 @@ function formatSize(bytes) {
   }
   return `${mb.toFixed(2)} MB`
 }
+
 function getDurationSeconds(value) {
   if (typeof value === 'number') return value
   if (!value) return 0
@@ -92,7 +98,32 @@ function getDurationSeconds(value) {
   }
   return 0
 }
+
 async function downloadWithApi(link, isAudio) {
+  try {
+    const endpoint = isAudio ? 'mp3' : 'mp4'
+    const res = await fetch(`${api.url4}/download/${endpoint}?url=${encodeURIComponent(link)}`)
+    if (res.ok) {
+      const json = await res.json()
+      if (json.status && json.result?.status !== false) {
+        const result = json.result
+        const downloadUrl = isAudio ? result.url : result.dl_url
+        if (downloadUrl) {
+          return {
+            data: {
+              title: result.info?.title || result.title,
+              thumbnail: result.info?.thumbnail || result.thumb,
+              duration: result.info?.duration || result.duration,
+              author: result.info?.channel || result.author,
+              download: downloadUrl
+            },
+            downloadUrl
+          }
+        }
+      }
+    }
+  } catch {}
+
   const fallbackUrl = isAudio
     ? `${api.url3}/faa/ytmp3?url=${encodeURIComponent(link)}`
     : `${api.url3}/faa/ytmp4?url=${encodeURIComponent(link)}`
@@ -117,6 +148,7 @@ async function downloadWithApi(link, isAudio) {
       }
     }
   } catch {}
+
   try {
     const res = await fetch(`${api.url}/download/audio?url=${encodeURIComponent(link)}&apikey=${api.key}`)
     if (res.ok) {
@@ -134,6 +166,7 @@ async function downloadWithApi(link, isAudio) {
       }
     }
   } catch {}
+
   const endpoint = isAudio
     ? `${api.url2}/download/ytmp3`
     : `${api.url2}/download/ytmp4`
@@ -149,6 +182,7 @@ async function downloadWithApi(link, isAudio) {
     downloadUrl: json.data.download
   }
 }
+
 const handler = async (m, { conn, command, text }) => {
   const fkontak = await buildContact(m, conn)
   if (!text) {
@@ -421,8 +455,10 @@ const handler = async (m, { conn, command, text }) => {
     )
   }
 }
+
 handler.command = ['play', 'play2', 'mp3', 'mp4', 'ytmp3', 'ytmp4']
 handler.tags = ['descargas']
 handler.help = ['play']
 handler.group = true
+
 export default handler
