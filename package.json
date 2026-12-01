@@ -52,6 +52,7 @@
     "wa-sticker-formatter": "^4.4.4",
     "yargs": "^18.0.0",
     "yt-search": "^2.13.1",
+    "ytsearch.js": "*",
     "hispamemes": "^1.0.7"
   }
 }
