@@ -49,12 +49,15 @@ const mp4ToWebp = (input, output) => {
 async function sendMp4Sticker(conn, chat, url, quoted) {
   const tmpMp4 = path.join(os.tmpdir(), `${Date.now()}.mp4`)
   const tmpWebp = path.join(os.tmpdir(), `${Date.now()}.webp`)
-  const { data } = await axios.get(url, { responseType: 'arraybuffer' })
-  writeFileSync(tmpMp4, Buffer.from(data))
-  await mp4ToWebp(tmpMp4, tmpWebp)
-  await conn.sendMessage(chat, { sticker: fs.readFileSync(tmpWebp) }, { quoted })
-  unlinkSync(tmpMp4)
-  unlinkSync(tmpWebp)
+  try {
+    const { data } = await axios.get(url, { responseType: 'arraybuffer' })
+    writeFileSync(tmpMp4, Buffer.from(data))
+    await mp4ToWebp(tmpMp4, tmpWebp)
+    await conn.sendMessage(chat, { sticker: fs.readFileSync(tmpWebp) }, { quoted })
+  } finally {
+    if (fs.existsSync(tmpMp4)) unlinkSync(tmpMp4)
+    if (fs.existsSync(tmpWebp)) unlinkSync(tmpWebp)
+  }
 }
 
 function randomSticker(list) {
@@ -81,25 +84,73 @@ const errorStickers = [
 ]
 
 async function downloadTikTok(url) {
-  try {
-    const res = await fetch(`${api.url}/download/tiktok?url=${encodeURIComponent(url)}&apikey=${api.key}`)
-    const json = await res.json()
-    if (!res.ok || !json.status || !json.result?.data) throw new Error('API principal no disponible.')
-    const data = json.result.data
-    const video = data.hdplay || data.play || data.wmplay
-    if (!video) throw new Error('Sin video en API principal.')
-    return { video, title: data.title || 'Sin título' }
-  } catch {
-    const res = await fetch(`https://aquire-api.vercel.app/download/tiktok?url=${encodeURIComponent(url)}`)
-    const json = await res.json()
-    if (!res.ok || !json.status || !json.result?.data) {
-      throw new Error(json?.result?.msg || json?.message || 'Fallaron las APIs de descarga.')
+  const apis = [
+    async () => {
+      const res = await axios.get(`${api.url4}/download/tiktok?url=${encodeURIComponent(url)}`)
+      const json = res.data
+      const data = json?.result?.data || json?.data || json?.result
+      if (json?.status === false || json?.estado === false) throw new Error('API url4 no disponible.')
+      const video = data?.hdplay || data?.play || data?.wmplay
+      if (!video) throw new Error('Sin video en API url4.')
+      return { video, title: data.title || 'Sin título' }
+    },
+    async () => {
+      const res = await fetch(`${api.url}/download/tiktok?url=${encodeURIComponent(url)}&apikey=${api.key}`)
+      const json = await res.json()
+      if (!res.ok || !json.status || !json.result?.data) throw new Error('API principal no disponible.')
+      const data = json.result.data
+      const video = data.hdplay || data.play || data.wmplay
+      if (!video) throw new Error('Sin video en API principal.')
+      return { video, title: data.title || 'Sin título' }
+    },
+    async () => {
+      const res = await fetch(`https://aquire-api.vercel.app/download/tiktok?url=${encodeURIComponent(url)}`)
+      const json = await res.json()
+      if (!res.ok || !json.status || !json.result?.data) throw new Error('API de reserva no disponible.')
+      const data = json.result.data
+      const video = data.hdplay || data.play || data.wmplay
+      if (!video) throw new Error('La API de reserva no devolvió un video.')
+      return { video, title: data.title || 'Sin título' }
     }
-    const data = json.result.data
-    const video = data.hdplay || data.play || data.wmplay
-    if (!video) throw new Error('La API de reserva no devolvió un video.')
-    return { video, title: data.title || 'Sin título' }
+  ]
+
+  let error
+  for (const request of apis) {
+    try {
+      return await request()
+    } catch (e) {
+      error = e
+    }
   }
+  throw error || new Error('Fallaron las APIs de descarga.')
+}
+
+async function searchTikTok(query) {
+  const apis = [
+    async () => {
+      const res = await axios.get(`${api.url4}/search/tiktok?q=${encodeURIComponent(query)}`)
+      const json = res.data
+      const results = Array.isArray(json?.result) ? json.result : json?.result?.videos || json?.data || []
+      if (json?.status === false || json?.estado === false || !results.length) throw new Error('Sin resultados en url4.')
+      return results
+    },
+    async () => {
+      const res = await fetch(`${api.url}/search/tiktok?q=${encodeURIComponent(query)}&apikey=${api.key}`)
+      const json = await res.json()
+      if (!res.ok || !json.status || !json.result?.length) throw new Error('Sin resultados en API principal.')
+      return json.result
+    }
+  ]
+
+  let error
+  for (const request of apis) {
+    try {
+      return await request()
+    } catch (e) {
+      error = e
+    }
+  }
+  throw error || new Error('No se encontró ningún video.')
 }
 
 const handler = async (m, { conn, args }) => {
@@ -148,14 +199,12 @@ const handler = async (m, { conn, args }) => {
       video = result.video
       text += `\n\n📝 ${result.title}`
     } else {
-      const res = await fetch(`${api.url}/search/tiktok?q=${encodeURIComponent(query)}&apikey=${api.key}`)
-      const json = await res.json()
-      if (!json.status || !json.result?.length) throw new Error('No se encontró ningún video.')
-      const first = json.result[0]
-      const url = `https://www.tiktok.com/@${first.author.unique_id}/video/${first.video_id}`
-      const result = await downloadTikTok(url)
-      video = result.video
-      text += `\n\n📝 ${result.title}`
+      const results = await searchTikTok(query)
+      const first = results[0]
+      if (!first) throw new Error('No se encontró ningún video.')
+      video = first.play || first.hdplay || first.wmplay
+      if (!video) throw new Error('La búsqueda no devolvió un enlace de descarga.')
+      text += `\n\n📝 ${first.title || 'Sin título'}`
     }
 
     if (!video) throw new Error('No se pudo obtener el archivo de video.')
