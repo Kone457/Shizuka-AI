@@ -453,6 +453,14 @@ async function processMessage(chatUpdate) {
         const text = args.join(' ')
         const isAccept = plugin.command instanceof RegExp ? testRegex(plugin.command, command) : Array.isArray(plugin.command) ? plugin.command.some(cmd => cmd instanceof RegExp ? testRegex(cmd, command) : cmd === command) : typeof plugin.command === 'string' ? plugin.command === command : false
         if (!isAccept) continue
+        const isSubBot = this.isInit === true || this.botConfig?.isMainBot === false
+        const isDownloadPlugin = Array.isArray(plugin.tags)
+            ? plugin.tags.some(tag => String(tag).toLowerCase() === 'descargas')
+            : String(plugin.tags || '').toLowerCase() === 'descargas'
+        if (isSubBot && isDownloadPlugin) {
+            await m.reply('✿ Estos comandos no están disponibles en subbots.')
+            continue
+        }
         if (setting.self && !isOwner) continue
         setting.botcommando = (Number(setting.botcommando) || 0) + 1
         user.usedcommands = (Number(user.usedcommands) || 0) + 1
