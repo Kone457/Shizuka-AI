@@ -4,8 +4,6 @@ import fs from 'fs'
 import { searchYouTube } from 'ytsearch.js'
 
 const isUrl = (text) => /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\/[^\s]+$/i.test(text)
-const MAX_BYTES = 50 * 1024 * 1024
-const MAX_DURATION = 10 * 60
 
 function normalizeVideo(video) {
   return {
@@ -52,47 +50,6 @@ END:VCARD`,
       }
     }
   }
-}
-
-async function getSize(url) {
-  if (!url) return 0
-  try {
-    const res = await axios.head(url, {
-      timeout: 5000,
-      maxRedirects: 5,
-      headers: {
-        'User-Agent': 'Mozilla/5.0'
-      }
-    })
-    let size = parseInt(res.headers['content-length'] || '0', 10)
-    if (!size || isNaN(size)) {
-      const resGet = await axios.get(url, {
-        headers: {
-          Range: 'bytes=0-0',
-          'User-Agent': 'Mozilla/5.0'
-        },
-        timeout: 5000,
-        maxRedirects: 5
-      })
-      const contentRange = resGet.headers['content-range']
-      if (contentRange) {
-        size = parseInt(contentRange.split('/')[1] || '0', 10)
-      }
-    }
-    return isNaN(size) ? 0 : size
-  } catch {
-    return 0
-  }
-}
-
-function formatSize(bytes) {
-  if (!bytes || bytes <= 0) return 'Desconocido'
-  const mb = bytes / (1024 * 1024)
-  if (mb >= 1024) {
-    const gb = mb / 1024
-    return `${gb.toFixed(2)} GB`
-  }
-  return `${mb.toFixed(2)} MB`
 }
 
 function getDurationSeconds(value) {
@@ -244,27 +201,7 @@ const handler = async (m, { conn, command, text }) => {
           }
         )
       }
-      selectedItem = videos.find(video => {
-        const seconds = getDurationSeconds(video.seconds || video.timestamp)
-        return seconds > 0 && seconds <= MAX_DURATION
-      })
-      if (!selectedItem) {
-        await conn.sendMessage(m.chat, {
-          react: {
-            text: '❌',
-            key: m.key
-          }
-        })
-        return conn.sendMessage(
-          m.chat,
-          {
-            text: 'El archivo supera el límite establecido.'
-          },
-          {
-            quoted: fkontak
-          }
-        )
-      }
+      selectedItem = videos[0]
       link = selectedItem.url
       const caption = `
 ╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
@@ -320,104 +257,11 @@ const handler = async (m, { conn, command, text }) => {
         })
         const videos = (search.videos || []).map(normalizeVideo)
         const video = videos.find(item => item.url === text) || videos[0]
-        if (!video) {
-          await conn.sendMessage(m.chat, {
-            react: {
-              text: '❌',
-              key: m.key
-            }
-          })
-          return conn.sendMessage(
-            m.chat,
-            {
-              text: 'El archivo supera el límite establecido.'
-            },
-            {
-              quoted: fkontak
-            }
-          )
-        }
-        const seconds = getDurationSeconds(video.seconds || video.timestamp)
-        if (!seconds || seconds > MAX_DURATION) {
-          await conn.sendMessage(m.chat, {
-            react: {
-              text: '❌',
-              key: m.key
-            }
-          })
-          return conn.sendMessage(
-            m.chat,
-            {
-              text: 'El archivo supera el límite establecido.'
-            },
-            {
-              quoted: fkontak
-            }
-          )
-        }
-        selectedItem = video
-      } catch {
-        await conn.sendMessage(m.chat, {
-          react: {
-            text: '❌',
-            key: m.key
-          }
-        })
-        return conn.sendMessage(
-          m.chat,
-          {
-            text: 'El archivo supera el límite establecido.'
-          },
-          {
-            quoted: fkontak
-          }
-        )
-      }
+        if (video) selectedItem = video
+      } catch {}
     }
     const isAudio = ['play', 'mp3', 'ytmp3'].includes(command)
     const { data, downloadUrl } = await downloadWithApi(link, isAudio)
-    const apiDuration = getDurationSeconds(
-      data.seconds ||
-      data.duration ||
-      data.length ||
-      data.duration_seconds ||
-      data.timestamp
-    )
-    if (apiDuration && apiDuration > MAX_DURATION) {
-      await conn.sendMessage(m.chat, {
-        react: {
-          text: '❌',
-          key: m.key
-        }
-      })
-      return conn.sendMessage(
-        m.chat,
-        {
-          text: 'El archivo supera el límite establecido.'
-        },
-        {
-          quoted: fkontak
-        }
-      )
-    }
-    const size = await getSize(downloadUrl)
-    if (size > MAX_BYTES) {
-      await conn.sendMessage(m.chat, {
-        react: {
-          text: '❌',
-          key: m.key
-        }
-      })
-      return conn.sendMessage(
-        m.chat,
-        {
-          text: `El archivo supera el límite establecido (${formatSize(size)}).`
-        },
-        {
-          quoted: fkontak
-        }
-      )
-    }
     const cleanTitle = (data.title || selectedItem?.title || 'descarga')
       .replace(/[^\w\s-]/gi, '')
       .trim()
