@@ -1,7 +1,9 @@
 import fetch from 'node-fetch'
 import axios from 'axios'
 import fs from 'fs'
-import { searchYouTube } from 'ytsearch.js'
+import { Client } from 'youtubei'
+
+const youtube = new Client()
 
 const isUrl = (text) => /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\/[^\s]+$/i.test(text)
 
@@ -9,11 +11,18 @@ function normalizeVideo(video) {
   return {
     ...video,
     url: video.url || `https://www.youtube.com/watch?v=${video.id}`,
-    thumbnail: typeof video.thumbnail === 'string' ? video.thumbnail : video.thumbnail?.url || video.image || null,
+    thumbnail: typeof video.thumbnail === 'string' ? video.thumbnail : video.thumbnail?.url || video.thumbnails?.[0]?.url || video.image || null,
     timestamp: video.duration || '',
-    seconds: video.seconds || 0,
-    author: video.author || { name: 'Desconocido' }
+    seconds: typeof video.duration === 'number' ? video.duration : 0,
+    author: video.author || { name: video.channel?.name || 'Desconocido' }
   }
+}
+
+async function searchVideos(query) {
+  const result = await youtube.search(query, { type: 'video' })
+  return (result.items || [])
+    .filter(video => video.id && video.title)
+    .map(normalizeVideo)
 }
 
 async function buildContact(m, conn) {
@@ -179,11 +188,7 @@ const handler = async (m, { conn, command, text }) => {
     let link = text
     let selectedItem = null
     if (!isUrl(text)) {
-      const search = await searchYouTube(text, {
-        type: 'video',
-        limit: 20
-      })
-      const videos = (search.videos || []).map(normalizeVideo)
+      const videos = await searchVideos(text)
       if (!videos.length) {
         await conn.sendMessage(m.chat, {
           react: {
@@ -251,11 +256,7 @@ const handler = async (m, { conn, command, text }) => {
       }
     } else {
       try {
-        const search = await searchYouTube(text, {
-          type: 'video',
-          limit: 20
-        })
-        const videos = (search.videos || []).map(normalizeVideo)
+        const videos = await searchVideos(text)
         const video = videos.find(item => item.url === text) || videos[0]
         if (video) selectedItem = video
       } catch {}
@@ -297,7 +298,7 @@ const handler = async (m, { conn, command, text }) => {
       },
       {
         quoted: fkontak
-      }
+        }
     )
   } catch (e) {
     await conn.sendMessage(m.chat, {
