@@ -4,7 +4,11 @@ const NOVA_HTML = `
 <div id="nvBox" style="width:100%;height:600px;background:#05030f;position:relative;overflow:hidden;font-family:'Trebuchet MS','Segoe UI',sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;">
 <canvas id="nvC" width="360" height="600" style="width:100%;height:100%;display:block;"></canvas>
 <button id="nvBomb" style="position:absolute;right:12px;bottom:14px;width:64px;height:64px;border-radius:50%;border:2px solid #ff9a3c;background:radial-gradient(circle at 35% 30%,#ffb55a,#c2410c 70%);color:#fff;font-size:26px;cursor:pointer;display:none;z-index:6;box-shadow:0 0 18px rgba(255,150,40,0.7);touch-action:none;">💣<span id="nvBn" style="position:absolute;top:-4px;right:-4px;background:#111;border:1px solid #ff9a3c;border-radius:10px;font-size:12px;padding:1px 6px;font-weight:bold;">2</span></button>
-<button id="nvMute" style="position:absolute;left:10px;bottom:14px;width:40px;height:40px;border-radius:50%;border:1px solid #4a3a8a;background:rgba(20,10,50,0.7);color:#fff;font-size:18px;cursor:pointer;display:none;z-index:6;">🔊</button>
+<button id="nvMute" style="position:absolute;right:8px;top:50px;width:32px;height:32px;border-radius:50%;border:1px solid #4a3a8a;background:rgba(20,10,50,0.7);color:#fff;font-size:15px;cursor:pointer;display:none;z-index:6;">🔊</button>
+<style>.nvK{width:50px;height:50px;border-radius:14px;border:2px solid rgba(25,242,255,0.7);background:rgba(10,20,60,0.55);color:#19f2ff;font-size:22px;font-weight:900;cursor:pointer;touch-action:none;-webkit-user-select:none;user-select:none;box-shadow:0 0 12px rgba(25,242,255,0.35);padding:0;}.nvK:active,.nvK.on{background:rgba(25,242,255,0.45);color:#fff;transform:scale(0.94);}</style>
+<div id="nvPad" style="position:absolute;left:8px;bottom:14px;display:none;gap:6px;z-index:6;">
+<button class="nvK" data-k="l">◀</button><button class="nvK" data-k="u">▲</button><button class="nvK" data-k="d">▼</button><button class="nvK" data-k="r">▶</button>
+</div>
 <div id="nvUI" style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;background:radial-gradient(circle at 50% 40%,rgba(60,20,120,0.55),rgba(3,1,12,0.95));z-index:10;padding:20px;box-sizing:border-box;">
 <div style="font-size:54px;margin-bottom:4px;filter:drop-shadow(0 0 14px #0ff);">🚀</div>
 <h1 style="margin:0 0 6px;font-size:40px;letter-spacing:6px;font-weight:900;text-align:center;color:#fff;text-shadow:0 0 12px #0ff,0 0 30px #08f,0 0 50px #f0f;font-family:Impact,'Arial Black',sans-serif;">NEON NOVA</h1>
@@ -18,6 +22,7 @@ const NOVA_HTML = `
 var c=document.getElementById('nvC'),ctx=c.getContext('2d');
 var ui=document.getElementById('nvUI'),sb=document.getElementById('nvSB'),bb=document.getElementById('nvBomb'),bn=document.getElementById('nvBn'),mb=document.getElementById('nvMute'),box=document.getElementById('nvBox'),hiT=document.getElementById('nvHi');
 var W=360,H=600;
+var dp=document.getElementById('nvPad');
 var hi=0;try{hi=parseInt(localStorage.getItem('nv_hi')||'0')||0;}catch(e){}
 hiT.innerText=hi>0?'RECORD: '+hi:'';
 var ac=null,mute=false;
@@ -124,7 +129,7 @@ state='dying';dieT=0;
 spark(P.x,P.y,'#0ff',70,9);spark(P.x,P.y,'#fff',30,7);spark(P.x,P.y,'#f0f',30,8);
 ring(P.x,P.y,200,'#0ff');shake=35;flash=1;
 snd(100,1.2,'sawtooth',0.1,20);
-bb.style.display='none';
+bb.style.display='none';dp.style.display='none';keys={};
 }
 function showOver(){
 if(score>hi){hi=score;try{localStorage.setItem('nv_hi',hi);}catch(e){}}
@@ -136,7 +141,7 @@ hiT.innerText='';
 mb.style.display='none';
 }
 function start(){
-reset();state='play';ui.style.display='none';bb.style.display='block';mb.style.display='block';
+reset();state='play';ui.style.display='none';bb.style.display='block';mb.style.display='block';dp.style.display='flex';keys={};
 snd(300,0.3,'triangle',0.05,900);
 }
 function updatePlay(){
@@ -145,7 +150,7 @@ if(P.triple>0)P.triple-=f;
 if(P.rapid>0)P.rapid-=f;
 if(comboT>0){comboT-=f;if(comboT<=0)combo=0;}
 if(keys.l)P.tx-=6*f;if(keys.r)P.tx+=6*f;if(keys.u)P.ty-=6*f;if(keys.d)P.ty+=6*f;
-P.tx=Math.max(18,Math.min(W-18,P.tx));P.ty=Math.max(60,Math.min(H-50,P.ty));
+P.tx=Math.max(18,Math.min(W-18,P.tx));P.ty=Math.max(60,Math.min(H-90,P.ty));
 P.x+=(P.tx-P.x)*0.28*f;P.y+=(P.ty-P.y)*0.28*f;
 P.fire-=f;
 if(P.fire<=0){
@@ -322,7 +327,7 @@ ctx.font='bold '+(16+Math.min(10,m*1.5))+'px Impact,sans-serif';ctx.fillStyle='#
 ctx.fillText('x'+m+'  COMBO '+combo,10,52);ctx.shadowBlur=0;
 ctx.fillStyle='#331';ctx.fillRect(10,78,90,4);ctx.fillStyle='#fa0';ctx.fillRect(10,78,90*Math.max(0,comboT)/150,4);
 }
-var yy=H-24;ctx.textAlign='center';ctx.font='bold 10px monospace';
+var yy=H-84;ctx.textAlign='center';ctx.font='bold 10px monospace';
 if(P.triple>0){ctx.fillStyle='#ffe14d';ctx.fillRect(W/2-60,yy,50*P.triple/900,4);ctx.fillText('TRIPLE',W/2-35,yy-12);}
 if(P.rapid>0){ctx.fillStyle='#5dff6a';ctx.fillRect(W/2+10,yy,50*P.rapid/900,4);ctx.fillText('RAFAGA',W/2+35,yy-12);}
 for(var j=0;j<enemies.length;j++){
@@ -402,6 +407,17 @@ function endPtr(){ptr=null;}
 box.addEventListener('pointerup',endPtr);
 box.addEventListener('pointercancel',endPtr);
 bb.addEventListener('pointerdown',function(e){e.preventDefault();e.stopPropagation();bomb();});
+var pb=dp.querySelectorAll('button');
+for(var qi=0;qi<pb.length;qi++){(function(b){
+var k=b.getAttribute('data-k');
+function dn(e){e.preventDefault();e.stopPropagation();keys[k]=true;b.classList.add('on');try{b.setPointerCapture(e.pointerId);}catch(x){}}
+function up(e){e.preventDefault();e.stopPropagation();keys[k]=false;b.classList.remove('on');}
+b.addEventListener('pointerdown',dn);
+b.addEventListener('pointerup',up);
+b.addEventListener('pointercancel',up);
+b.addEventListener('lostpointercapture',up);
+b.addEventListener('contextmenu',function(e){e.preventDefault();});
+})(pb[qi]);}
 mb.addEventListener('click',function(e){e.stopPropagation();mute=!mute;mb.innerText=mute?'🔇':'🔊';});
 document.addEventListener('keydown',function(e){
 var k=e.key;
