@@ -29,20 +29,20 @@ var PT=[
 {id:'lob',name:'Repollo',cost:100,cd:5,hp:60,st:2,cl:['#8fd16a','#4e9a33'],ds:'Lanza repollos con mas daño'},
 {id:'chomp',name:'Carnivora',cost:150,cd:10,hp:80,st:6,cl:['#8a4fc7','#5a2d8a'],ds:'Se traga un zombi, digiere lento'},
 {id:'spike',name:'Espinas',cost:100,cd:8,hp:9999,st:3,cl:['#9ab36a','#5a7a3a'],ds:'Daña a los zombis que la pisan'},
-{id:'wall',name:'Nuez',cost:50,cd:12,hp:320,st:0,cl:['#b8802e','#7a5220'],ds:'Muro resistente'},
-{id:'tall',name:'Nuez alta',cost:125,cd:14,hp:800,st:6,cl:['#b8802e','#7a5220'],ds:'Muro muy resistente'},
+{id:'wall',name:'Nuez',cost:50,cd:12,hp:600,st:0,cl:['#b8802e','#7a5220'],ds:'Muro resistente'},
+{id:'tall',name:'Nuez alta',cost:125,cd:14,hp:1400,st:6,cl:['#b8802e','#7a5220'],ds:'Muro muy resistente'},
 {id:'mine',name:'Mina',cost:25,cd:18,hp:30,st:8,cl:['#c9a66b','#6b4a2c'],ds:'Se arma y explota al contacto'},
 {id:'squash',name:'Aplasta',cost:50,cd:18,hp:60,st:4,cl:['#7acb4a','#4e9a33'],ds:'Aplasta al zombi que se acerque'},
 {id:'cherry',name:'Cereza',cost:150,cd:25,hp:9999,st:10,cl:['#e3262e','#a01820'],ds:'Explosion enorme en area'},
 {id:'chili',name:'Chile',cost:125,cd:22,hp:9999,st:10,cl:['#e8341c','#a01820'],ds:'Quema toda la fila'}
 ];
 var ZT={
-normal:{hp:10,spd:14},
-cone:{hp:24,spd:14},
-bucket:{hp:50,spd:13},
-runner:{hp:8,spd:30},
-paper:{hp:20,spd:14},
-football:{hp:80,spd:25}
+normal:{hp:10,spd:9},
+cone:{hp:24,spd:9},
+bucket:{hp:50,spd:8.5},
+runner:{hp:8,spd:18},
+paper:{hp:20,spd:9},
+football:{hp:80,spd:17}
 };
 var bank=[0,1,7,3,9,11,2];
 try{var sv=JSON.parse(localStorage.getItem('pz_bank')||'null');if(sv&&sv.length&&sv.length<=7)bank=sv.filter(function(i){return i>=0&&i<PT.length;});}catch(e){}
@@ -54,7 +54,7 @@ zombies=[];peas=[];lobs=[];suns=[];parts=[];rings=[];txts=[];scorch=[];
 mowers=[];for(r=0;r<ROWS;r++)mowers.push({r:r,x:18,act:false,used:false});
 cards=[];for(var i=0;i<bank.length;i++)cards.push({cd:PT[bank[i]].st||0,shake:0});
 amb=[];for(i=0;i<9;i++)amb.push({x:Math.random()*W,y:GY+Math.random()*(H-GY),vx:8+Math.random()*10,ph:Math.random()*6,c:Math.random()<0.5?'#ffd6e8':'#fff'});
-sel=-1;shovel=false;wave=0;queue=[];spawnT=0;waveTotal=1;restT=0;startT=10;sunT=4;banner=4;bannerMax=4;bannerT='PLANTA TUS DEFENSAS';
+sel=-1;shovel=false;wave=0;queue=[];spawnT=0;waveTotal=1;restT=0;startT=16;sunT=4;banner=4;bannerMax=4;bannerT='PLANTA TUS DEFENSAS';
 kills=0;score=0;loseT=0;lastRow=-1;shake=0;flash=0;paused=false;sunBump=0;stepT=0;
 }
 reset();
@@ -69,11 +69,11 @@ function colX(cc){return GX+cc*CW+CW/2;}
 function addSun(x,y,ty,vy,v){suns.push({x:x,y:y,ty:ty,vy:vy,g:vy<0,landed:false,v:v||25,life:14,col:false,rot:Math.random()*6});}
 function pickType(){
 var w=wave,o=[['normal',1]];
-if(w>=2)o.push(['cone',Math.min(1,0.35+0.06*w)]);
-if(w>=3)o.push(['runner',0.3]);
-if(w>=4)o.push(['paper',0.35]);
-if(w>=5)o.push(['bucket',Math.min(1,0.2+0.04*w)]);
-if(w>=8)o.push(['football',0.22]);
+if(w>=3)o.push(['cone',Math.min(1,0.3+0.05*w)]);
+if(w>=5)o.push(['runner',0.25]);
+if(w>=6)o.push(['paper',0.3]);
+if(w>=7)o.push(['bucket',Math.min(1,0.15+0.04*w)]);
+if(w>=10)o.push(['football',0.2]);
 var sum=0,i;for(i=0;i<o.length;i++)sum+=o[i][1];
 var r=Math.random()*sum;
 for(i=0;i<o.length;i++){r-=o[i][1];if(r<=0)return o[i][0];}
@@ -81,7 +81,7 @@ return 'normal';
 }
 function startWave(){
 wave++;
-var n=Math.min(40,3+wave*2),i;
+var n=Math.min(36,2+Math.floor(wave*1.5)),i;
 var big=(wave%5==4),boss=(wave%5==0);
 if(big)n=Math.floor(n*1.5);
 queue=[];for(i=0;i<n;i++)queue.push(pickType());
@@ -94,8 +94,8 @@ snd(120,0.6,'sawtooth',0.06,80);
 function spawnZ(type){
 var r;do{r=Math.floor(Math.random()*ROWS);}while(r==lastRow&&Math.random()<0.8);
 lastRow=r;
-var m=1+0.035*wave,z;
-if(type=='boss'){var hp=380+wave*22;z={type:'boss',row:r,x:W+34,hp:hp,mhp:hp,spd:8,t:Math.random()*6,slow:0,hit:0,dying:0,dead:false,arm:false,eat:null,smash:1.2,mowed:false,biteT:0,fire:false,enr:false};}
+var m=1+0.02*wave,z;
+if(type=='boss'){var hp=120+wave*9;z={type:'boss',row:r,x:W+34,hp:hp,mhp:hp,spd:6,t:Math.random()*6,slow:0,hit:0,dying:0,dead:false,arm:false,eat:null,smash:1.2,mowed:false,biteT:0,fire:false,enr:false};}
 else{var d=ZT[type];var hp2=Math.round(d.hp*m);z={type:type,row:r,x:W+14,hp:hp2,mhp:hp2,spd:d.spd*(0.9+Math.random()*0.2),t:Math.random()*6,slow:0,hit:0,dying:0,dead:false,arm:false,eat:null,smash:0,mowed:false,biteT:0,fire:false,enr:false};}
 zombies.push(z);
 if(Math.random()<0.4)snd(90+Math.random()*40,0.5,'sawtooth',0.03,60);
@@ -282,9 +282,9 @@ if(startT>0){startT-=dt;if(startT<=0)startWave();}
 else{
 if(queue.length>0){
 spawnT-=dt;
-if(spawnT<=0){spawnZ(queue.shift());spawnT=Math.max(0.9,4.6-wave*0.22)*(0.7+Math.random()*0.6);}
+if(spawnT<=0){spawnZ(queue.shift());spawnT=Math.max(1.3,6.2-wave*0.25)*(0.7+Math.random()*0.6);}
 }else if(zombies.length==0){
-restT+=dt;if(restT>5){restT=0;startWave();}
+restT+=dt;if(restT>8){restT=0;startWave();}
 }else restT=0;
 }
 sunT-=dt;
