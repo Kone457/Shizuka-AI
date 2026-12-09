@@ -22,6 +22,7 @@
   "homepage": "https://github.com/Kone457/Shizuka-AI",
   "dependencies": {
     "@whiskeysockets/baileys": "^7.0.0",
+    "baileys-voip": "^0.1.1",
     "awesome-phonenumber": "^7.8.0",
     "axios": "^1.14.0",
     "cfonts": "^3.3.1",
@@ -40,6 +41,7 @@
     "node-cache": "^5.1.2",
     "node-fetch": "^3.3.2",
     "node-webpmux": "^3.2.1",
+    "node-datachannel": "^0.33.7",
     "sharp": "^0.34.5",
     "@spoky/nex": "*",
     "pino": "^10.3.1",
