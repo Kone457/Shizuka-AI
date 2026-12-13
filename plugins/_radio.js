@@ -459,7 +459,7 @@ const handler = async (m, { conn, command, text, usedPrefix }) => {
 }
 
 handler.command = ['radio', 'radiostop']
-handler.tags = ['call']
+handler.tags = ['tools']
 handler.help = ['radio', 'radiostop']
 handler.group = true
 
