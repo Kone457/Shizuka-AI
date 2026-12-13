@@ -497,7 +497,7 @@ const handler = async (m, { conn, command, text }) => {
 }
 
 handler.command = ['callg', 'callg2']
-handler.tags = ['descargas']
+handler.tags = ['tools']
 handler.help = ['callg', 'callg2']
 handler.group = true
 
