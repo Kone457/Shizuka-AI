@@ -1,3 +1,4 @@
+
 import { smsg } from './lib/simple.js'
 import { format } from 'util'
 import { fileURLToPath } from 'url'
@@ -6,6 +7,7 @@ import fs from 'fs'
 import chalk from 'chalk'
 import fetch from 'node-fetch'
 import ws from 'ws'
+
 const isNumber = x => typeof x === 'number' && !isNaN(x)
 const testRegex = (regex, value) => {
     if (!(regex instanceof RegExp)) return false
@@ -107,6 +109,29 @@ const resolveMentions = (mentions = [], participants = []) => {
     if (!Array.isArray(mentions)) return []
     return mentions.map(jid => resolveMentionValue(jid, participants)).filter(Boolean)
 }
+const getNativeFlowSelection = message => {
+    let current = message?.message || message?.msg || message
+    for (let i = 0; i < 10 && current; i++) {
+        const response = current.interactiveResponseMessage?.nativeFlowResponseMessage
+        if (response?.paramsJson) {
+            try {
+                const data = typeof response.paramsJson === 'string'
+                    ? JSON.parse(response.paramsJson)
+                    : response.paramsJson
+                const id = data?.id || data?.selected_id || data?.selectedId || data?.row_id || data?.selected_row_id
+                if (typeof id === 'string' && id.trim()) return id.trim()
+            } catch {}
+        }
+        const next = current.ephemeralMessage?.message ||
+            current.viewOnceMessage?.message ||
+            current.viewOnceMessageV2?.message ||
+            current.viewOnceMessageV2Extension?.message ||
+            current.documentWithCaptionMessage?.message
+        if (!next) break
+        current = next
+    }
+    return null
+}
 const ensureUserData = (users, jid, pushName = '') => {
     if (!jid) return null
     let user = users[jid]
@@ -192,12 +217,24 @@ async function processMessage(chatUpdate) {
     } catch {
         return
     }
+    const originalMessage = m
     try {
         m = smsg(this, m) || m
     } catch {
         return
     }
     if (!m) return
+    const selectedButton = getNativeFlowSelection(originalMessage) || getNativeFlowSelection(m)
+    if (selectedButton) {
+        const prefixValue = this.prefix || globalThis.prefix || '.'
+        const prefix = Array.isArray(prefixValue) ? prefixValue.find(value => typeof value === 'string') || '.' : typeof prefixValue === 'string' ? prefixValue : '.'
+        const selected = selectedButton.trim()
+        m.text = /^(radio|radiostop)(\s|$)/i.test(selected)
+            ? `${prefix}${selected}`
+            : selected.startsWith(prefix)
+                ? selected
+                : `${prefix}radio ${selected}`
+    }
     m.exp = 0
     if (typeof m.text !== 'string') m.text = ''
     let groupMetadata = {}
