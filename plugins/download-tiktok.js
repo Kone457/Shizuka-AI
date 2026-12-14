@@ -73,14 +73,14 @@ async function tryRandomSticker(conn, chat, list, quoted) {
 
 const successStickers = [
   'https://files.evogb.win/LEqn4G.mp4',
-  'https://files.evogb.win/8LNmCH.mp4',
-  'https://files.evogb.win/hFXNdw.mp4'
+  'https://cloud.wisp.uno/files/3b32ef022107.mp4',
+  'https://cloud.wisp.uno/files/8b7203ab80fc.mp4'
 ]
 
 const errorStickers = [
   'https://files.evogb.win/Y8tiC9.mp4',
-  'https://files.evogb.win/hFXNdw.mp4',
-  'https://files.evogb.win/m557yq.mp4'
+  'https://cloud.wisp.uno/files/233b9311b40f.mp4',
+  'https://cloud.wisp.uno/files/4db52c2a1f00.mp4'
 ]
 
 async function downloadTikTok(url) {
