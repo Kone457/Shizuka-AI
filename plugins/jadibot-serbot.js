@@ -37,7 +37,7 @@ let rtx2 = `
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
-const MAX_SUBBOTS = 100
+const MAX_SUBBOTS = 20
 
 if (global.conns instanceof Array) console.log()
 else global.conns = []
@@ -115,8 +115,7 @@ export async function skyJadiBot(options) {
 
   let sock = makeWASocket(connectionOptions)
 
-  
-  sock.browserInfo = browserInfo
+  try { sock.browserInfo = browserInfo } catch {}
 
   async function connectionUpdate(update) {
     const { connection, lastDisconnect, qr } = update
@@ -172,16 +171,16 @@ export async function skyJadiBot(options) {
     }
 
     if (connection === 'open') {
-      sock.isInit = true
       isSent = true
 
-      // ✔ asegurar que tenga plataforma visible
-      sock.user = sock.user || {}
-      sock.user.platform = browserInfo[1] || 'Desconocido'
+      try { sock.isInit = true } catch {}
+      try {
+        if (sock.user) sock.user.platform = browserInfo[1] || 'Desconocido'
+      } catch {}
 
       if (!global.conns.includes(sock)) global.conns.push(sock)
 
-      console.log(chalk.cyanBright(`\n❒⸺⸺⸺⸺【• SKY-BOT •】⸺⸺⸺⸺❒\n│ 🟢 Conectado: ${sock.user.id}\n❒⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺❒`))
+      console.log(chalk.cyanBright(`\n❒⸺⸺⸺⸺【• SKY-BOT •】⸺⸺⸺⸺❒\n│ 🟢 Conectado: ${sock.user?.id}\n❒⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺❒`))
 
       if (fromCommand) {
         options.fromCommand = false
@@ -190,6 +189,11 @@ export async function skyJadiBot(options) {
 
     if (connection === 'close') {
       isSent = false
+
+      let i = global.conns.indexOf(sock)
+      if (i >= 0) global.conns.splice(i, 1)
+      try { sock.ev.removeAllListeners() } catch {}
+
       if (statusCode !== DisconnectReason.loggedOut) {
         console.log(chalk.yellow(`\n⚠️ Reconectando subbot: ${path.basename(pathSkyJadiBot)}`))
         setTimeout(() => {
@@ -204,8 +208,6 @@ export async function skyJadiBot(options) {
         } catch (e) {
           console.error(e)
         }
-        let i = global.conns.indexOf(sock)
-        if (i >= 0) global.conns.splice(i, 1)
       }
     }
   }
