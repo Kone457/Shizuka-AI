@@ -21,7 +21,7 @@
   },
   "homepage": "https://github.com/Kone457/Shizuka-AI",
   "dependencies": {
-    "@whiskeysockets/baileys": "^7.2.2",
+    "@whiskeysockets/baileys": "^7.2.3",
     "baileys-voip": "^0.1.2",
     "awesome-phonenumber": "^7.8.0",
     "axios": "^1.14.0",
