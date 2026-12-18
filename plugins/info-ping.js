@@ -10,7 +10,7 @@ let handler = async (m, { conn, usedPrefix }) => {
   if (aleatorio) {
     return conn.reply(
       m.chat,
-      `😾 ¡Mejor veamos tu ping!\n> ${usedPrefix}ping ${m.sender.split('@')[0]}`,
+      `😾 ¡Mejor veamos tu ping!\n> ${usedPrefix}ping @${m.sender.split('@')[0]}`,
       m,
       { mentions: [m.sender] }
     )
