@@ -1,14 +1,23 @@
 import { performance } from 'perf_hooks'
 import { exec } from 'child_process'
 
-let handler = async (m, { conn }) => {
+let handler = async (m, { conn, usedPrefix }) => {
   const timestamp = performance.now()
+
+  const usuario = await conn.getName(m.sender)
+  const aleatorio = Math.random() < 0.3
+
+  if (aleatorio) {
+    return conn.reply(
+      m.chat,
+      `😾 ¡Mejor veamos tu ping!\n> ${usedPrefix}ping @${m.sender.split('@')[0]}`,
+      m,
+      { mentions: [m.sender] }
+    )
+  }
 
   exec('neofetch --stdout', (error, stdout, stderr) => {
     const latensi = performance.now() - timestamp
-
-    let child = stdout?.toString("utf-8") || ''
-    let ssd = child.replace(/Memory:/, "Ram:")
 
     conn.reply(
       m.chat,
@@ -21,6 +30,5 @@ let handler = async (m, { conn }) => {
 handler.help = ['ping']
 handler.tags = ['info']
 handler.command = ['ping', 'p']
-handler.owner = false
 
 export default handler
