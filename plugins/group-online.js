@@ -1,6 +1,7 @@
-import { resolveGroupUser, normalizeNum } from '../lib/groupuser.js'
+import { resolveGroupUser } from '../lib/groupuser.js'
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+const ONLINE_STATES = ['available', 'composing', 'recording', 'paused']
 
 let handler = async (m, { conn, args }) => {
   let listener
@@ -18,19 +19,13 @@ let handler = async (m, { conn, args }) => {
     const presencia = new Map()
     const aliases = new Map()
 
-    const getIds = p => [
-      p?.id,
-      p?.jid,
-      p?.phoneNumber,
-      p?.lid
-    ].filter(Boolean)
+    const getIds = p => [p?.id, p?.jid, p?.phoneNumber, p?.lid].filter(Boolean)
 
     for (const p of participants) {
       const jid = resolveGroupUser(
         participants,
         p.id || p.jid || p.lid || p.phoneNumber
       )
-
       if (!jid) continue
 
       for (const alias of [...getIds(p), jid]) {
@@ -42,44 +37,38 @@ let handler = async (m, { conn, args }) => {
       const canonical = aliases.get(normalize(jid))
       if (!canonical) return
 
-      const state = typeof data === 'string'
-        ? data
-        : data?.lastKnownPresence
-
+      const state = typeof data === 'string' ? data : data?.lastKnownPresence
       if (state) presencia.set(normalize(canonical), state)
     }
 
     listener = update => {
-      if (!update) return
-
-      const updateId = update.id
-
-      if (updateId && update.presences) {
-        registerPresence(updateId, update.presences[updateId])
-
-        for (const [jid, data] of Object.entries(update.presences)) {
-          registerPresence(jid, data)
-        }
+      if (!update?.presences) return
+      for (const [jid, data] of Object.entries(update.presences)) {
+        registerPresence(jid, data)
+      }
+      if (update.id && update.presences[update.id]) {
+        registerPresence(update.id, update.presences[update.id])
       }
     }
 
     conn.ev.on('presence.update', listener)
 
-    const subscriptions = participants.map(async p => {
-      const ids = getIds(p)
-      const jid = ids.find(x => x.endsWith('@s.whatsapp.net')) ||
-        ids.find(x => x.endsWith('@lid')) ||
-        ids[0]
+    try { await conn.sendPresenceUpdate('available') } catch {}
 
-      if (!jid) return
+    const allIds = [...new Set(
+      participants.flatMap(getIds).filter(x =>
+        x.endsWith('@s.whatsapp.net') || x.endsWith('@lid')
+      )
+    )]
 
-      try {
-        await conn.presenceSubscribe(jid)
-      } catch {}
-    })
+    for (let i = 0; i < allIds.length; i += 10) {
+      await Promise.allSettled(
+        allIds.slice(i, i + 10).map(jid => conn.presenceSubscribe(jid))
+      )
+      await delay(300)
+    }
 
-    await Promise.allSettled(subscriptions)
-    await delay(5000)
+    await delay(8000)
 
     const online = participants
       .map(p => {
@@ -87,26 +76,16 @@ let handler = async (m, { conn, args }) => {
           participants,
           p.id || p.jid || p.lid || p.phoneNumber
         )
-
         if (!jid) return null
-
-        const state = presencia.get(normalize(jid))
 
         return {
           jid,
-          state,
-          admin: p.admin === 'admin' ||
-            p.admin === 'superadmin' ||
-            p.admin === true
+          state: presencia.get(normalize(jid)),
+          admin: p.admin === 'admin' || p.admin === 'superadmin' || p.admin === true
         }
       })
-      .filter(p => p && [
-        'available',
-        'composing',
-        'recording'
-      ].includes(p.state))
+      .filter(p => p && ONLINE_STATES.includes(p.state))
 
-    // El usuario que ejecuta el comando está activo.
     const requester = resolveGroupUser(participants, m.sender)
 
     if (requester && !online.some(p => normalize(p.jid) === normalize(requester))) {
@@ -131,7 +110,6 @@ let handler = async (m, { conn, args }) => {
         : p.state === 'recording'
           ? ' _grabando audio_'
           : ''
-
       return `❖ *@${p.jid.split('@')[0]}*${state}`
     })
 
@@ -154,9 +132,7 @@ let handler = async (m, { conn, args }) => {
 
     await conn.sendMessage(m.chat, {
       text: resultado,
-      contextInfo: {
-        mentionedJid: online.map(p => p.jid)
-      }
+      contextInfo: { mentionedJid: online.map(p => p.jid) }
     }, { quoted: m })
 
     if (m.react) await m.react('👻')
