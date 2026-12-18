@@ -1,4 +1,3 @@
-
 import { resolveGroupUser, findParticipant, ownerJids, isSameJid } from '../lib/groupuser.js'
 
 const spamCounts = new Map()
