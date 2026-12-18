@@ -16,11 +16,14 @@ const COLORS = {
   turquesa: '#00acc1'
 }
 
-const toArgb = hex => parseInt('FF' + hex.replace('#', ''), 16)
+const toArgb = hex => (parseInt('FF' + hex.replace('#', ''), 16) >>> 0)
 
 var handler = async (m, { conn, text, usedPrefix, command }) => {
   const q = m.quoted ? m.quoted : m
   const mime = (q.msg || q).mimetype || q.mediaType || ''
+  const isImage = /image/.test(mime)
+  const isVideo = /video/.test(mime)
+  const isAudio = /audio/.test(mime)
 
   let color = null
   let caption = text || ''
@@ -39,7 +42,7 @@ var handler = async (m, { conn, text, usedPrefix, command }) => {
     }
   }
 
-  if (!caption && !/image|video|audio/.test(mime)) {
+  if (!caption && !isImage && !isVideo && !isAudio) {
     return conn.reply(
       m.chat,
       `《✧》 Escribe un texto o responde a una imagen, video o audio.\nEjemplo: ${usedPrefix}${command} Reunión mañana a las 8 -rojo\n\n✰ Colores: ${Object.keys(COLORS).join(', ')}`,
@@ -51,29 +54,40 @@ var handler = async (m, { conn, text, usedPrefix, command }) => {
     await m.react?.('🕒')
 
     let payload
-    let options = { upload: conn.waUploadToServer }
+    const isText = !isImage && !isVideo && !isAudio
 
-    if (/image/.test(mime)) {
-      payload = { image: await q.download(), caption }
-    } else if (/video/.test(mime)) {
-      payload = { video: await q.download(), caption }
-    } else if (/audio/.test(mime)) {
-      payload = { audio: await q.download(), mimetype: 'audio/mp4', ptt: true }
+    if (isImage) {
+      const buffer = await q.download()
+      if (!buffer?.length) throw new Error('No se pudo descargar la imagen.')
+      payload = { image: buffer, mimetype: 'image/jpeg', caption }
+    } else if (isVideo) {
+      const buffer = await q.download()
+      if (!buffer?.length) throw new Error('No se pudo descargar el video.')
+      payload = { video: buffer, mimetype: 'video/mp4', caption }
+    } else if (isAudio) {
+      const buffer = await q.download()
+      if (!buffer?.length) throw new Error('No se pudo descargar el audio.')
+      payload = { audio: buffer, mimetype: 'audio/mp4', ptt: true }
     } else {
-      const randomColor = Object.values(COLORS)[Math.floor(Math.random() * Object.values(COLORS).length)]
-      const bg = color || randomColor
-      const textColor = ['#fdd835', '#ffffff'].includes(bg) ? 0xFF000000 : 0xFFFFFFFF
-
       payload = { text: caption }
-      options.backgroundColor = toArgb(bg)
-      options.font = Math.floor(Math.random() * 5)
-      options.textColor = textColor
     }
 
-    const content = await generateWAMessageContent(payload, options)
+    const content = await generateWAMessageContent(payload, {
+      upload: conn.waUploadToServer
+    })
 
-    if (content.extendedTextMessage && options.textColor) {
-      content.extendedTextMessage.textArgb = options.textColor
+    if (isText) {
+      const values = Object.values(COLORS)
+      const bg = color || values[Math.floor(Math.random() * values.length)]
+      const textColor = ['#fdd835', '#ffffff'].includes(bg) ? 0xFF000000 : 0xFFFFFFFF
+
+      const ext = content.extendedTextMessage || (content.extendedTextMessage = { text: caption })
+      ext.text = caption
+      ext.backgroundArgb = toArgb(bg)
+      ext.textArgb = textColor >>> 0
+      ext.font = Math.floor(Math.random() * 5)
+    } else if (!content.imageMessage && !content.videoMessage && !content.audioMessage) {
+      throw new Error('No se generó el contenido multimedia.')
     }
 
     const msg = generateWAMessageFromContent(
