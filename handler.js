@@ -1,4 +1,3 @@
-
 import { smsg } from './lib/simple.js'
 import { format } from 'util'
 import { fileURLToPath } from 'url'
@@ -431,6 +430,8 @@ async function processMessage(chatUpdate) {
     const isBotAdmin = !!botGroup?.admin
     const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins')
     const plugins = globalThis.plugins || {}
+    let commandFound = false
+    let handledByBefore = false
     for (const name of Object.keys(plugins)) {
         const plugin = plugins[name]
         if (!plugin || plugin.disabled) continue
@@ -474,7 +475,10 @@ async function processMessage(chatUpdate) {
                     chat,
                     setting
                 })
-                if (beforeResult) continue
+                if (beforeResult) {
+                    handledByBefore = true
+                    continue
+                }
             } catch {}
         }
         if (typeof plugin !== 'function') continue
@@ -490,6 +494,7 @@ async function processMessage(chatUpdate) {
         const text = args.join(' ')
         const isAccept = plugin.command instanceof RegExp ? testRegex(plugin.command, command) : Array.isArray(plugin.command) ? plugin.command.some(cmd => cmd instanceof RegExp ? testRegex(cmd, command) : cmd === command) : typeof plugin.command === 'string' ? plugin.command === command : false
         if (!isAccept) continue
+        commandFound = true
         const isSubBot = this.isInit === true || this.botConfig?.isMainBot === false
         const isDownloadPlugin = Array.isArray(plugin.tags)
             ? plugin.tags.some(tag => String(tag).toLowerCase() === 'descargas')
@@ -582,6 +587,23 @@ async function processMessage(chatUpdate) {
                 } catch {}
             }
         }
+    }
+    if (!commandFound && !handledByBefore && m.isGroup && m.text) {
+        try {
+            const basePrefix = this.prefix || globalThis.prefix
+            const pm = getCommandMatch(basePrefix, m.text)
+            const used = pm?.[0]?.index === 0 ? (pm[0][0] || '') : ''
+            if (used) {
+                const cmd = m.text.slice(used.length).trim().split(/\s+/)[0].toLowerCase()
+                const blocked =
+                    (chat?.adminonly && !isOwner && !isAdmin) ||
+                    (setting?.self && !isOwner) ||
+                    (chat?.bannedGrupo && !isOwner)
+                if (cmd && cmd !== 'mute' && /^[a-z0-9áéíóúñ_-]+$/i.test(cmd) && !blocked) {
+                    await m.reply(`《✧》 El comando *${used}${cmd}* no existe.\n Para ver los comandos disponibles.\n> ✰ Usa *${used}menu*. `)
+                }
+            }
+        } catch {}
     }
     try {
         if (m?.sender) {
