@@ -7,23 +7,24 @@ let handler = async (m, { conn, args, command, isOwner }) => {
   const statusIcon = (conf) => conf ? '🟢' : '🔴';
 
   const configList = `
-╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
+╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
 ╭╼⚙️ 𝐂𝐎𝐍𝐅𝐈𝐆𝐔𝐑𝐀𝐂𝐈𝐎́𝐍 ⚙️╮
-┃֪࣪
-├ׁ̟̇❍✎ welcome ${statusIcon(chatData.welcome)}
-├ׁ̟̇❍✎ antilink ${statusIcon(chatData.antiLink)}
-├ׁ̟̇❍✎ antichannel ${statusIcon(chatData.antichannel)}
-├ׁ̟̇❍✎ antiprivado ${statusIcon(chatData.antiprivado ?? true)}
-├ׁ̟̇❍✎ economia ${statusIcon(chatData.economy)}
-├ׁ̟̇❍✎ gacha ${statusIcon(chatData.gacha)}
-├ׁ̟̇❍✎ level ${statusIcon(chatData.level ?? true)}
-├ׁ̟̇❍✎ modoadmin ${statusIcon(chatData.adminonly)}
-├ׁ̟̇❍✎ reaccion ${statusIcon(chatData.reaction)}
-├ׁ̟̇❍✎ nsfw ${statusIcon(chatData.nsfw)}
-├ׁ̟̇❍✎ alertas ${statusIcon(chatData.alerts)}
-├ׁ̟̇❍✎ notprefix ${statusIcon(chatData.notprefix)}
-├ׁ̟̇❍✎ serbot ${statusIcon(botSettings?.jadibotmd)}
-╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯
+┃֪࣪
+├ׁ̟̇❍✎ welcome ${statusIcon(chatData.welcome)}
+├ׁ̟̇❍✎ antilink ${statusIcon(chatData.antiLink)}
+├ׁ̟̇❍✎ antichannel ${statusIcon(chatData.antichannel)}
+├ׁ̟̇❍✎ antiprivado ${statusIcon(chatData.antiprivado ?? true)}
+├ׁ̟̇❍✎ economia ${statusIcon(chatData.economy)}
+├ׁ̟̇❍✎ gacha ${statusIcon(chatData.gacha)}
+├ׁ̟̇❍✎ level ${statusIcon(chatData.level ?? true)}
+├ׁ̟̇❍✎ modoadmin ${statusIcon(chatData.adminonly)}
+├ׁ̟̇❍✎ reaccion ${statusIcon(chatData.reaction)}
+├ׁ̟̇❍✎ nsfw ${statusIcon(chatData.nsfw)}
+├ׁ̟̇❍✎ alertas ${statusIcon(chatData.alerts)}
+├ׁ̟̇❍✎ notprefix ${statusIcon(chatData.notprefix)}
+├ׁ̟̇❍✎ ia ${statusIcon(chatData.aiChat ?? false)}
+├ׁ̟̇❍✎ serbot ${statusIcon(botSettings?.jadibotmd)}
+╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯
 
 ✎ Ejemplo:
 ${command} welcome
@@ -37,12 +38,12 @@ ${command} welcome
 
   const reply = (name) =>
     m.reply(`
-╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
+╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
 ╭╼⚙️ 𝐅𝐔𝐍𝐂𝐈Ó𝐍 ⚙️╮
-┃֪࣪
-├ׁ̟̇❍✎ ${name}
-├ׁ̟̇❍✎ ${status ? '🟢 ACTIVADA' : '🔴 DESACTIVADA'}
-╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯
+┃֪࣪
+├ׁ̟̇❍✎ ${name}
+├ׁ̟̇❍✎ ${status ? '🟢 ACTIVADA' : '🔴 DESACTIVADA'}
+╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯
 `.trim());
 
   switch (setting) {
@@ -125,17 +126,25 @@ ${command} welcome
       reply('Sin Prefijo (NotPrefix)');
       break;
 
+    case 'ia':
+    case 'ai':
+    case 'iachat':
+    case 'gemini':
+      chatData.aiChat = status;
+      reply('IA al mencionar / responder');
+      break;
+
     case 'serbot':
     case 'jadibot':
     case 'subbots':
       if (!isOwner) {
         return m.reply(`
-╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
+╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
 ╭╼⛔ 𝐀𝐂𝐂𝐄𝐒𝐎 𝐃𝐄𝐍𝐄𝐆𝐀𝐃𝐎 ⛔╮
-┃֪࣪
-├ׁ̟̇❍✎ Solo el creador puede modificar
-├ׁ̟̇❍✎ esta función del sistema
-╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯
+┃֪࣪
+├ׁ̟̇❍✎ Solo el creador puede modificar
+├ׁ̟̇❍✎ esta función del sistema
+╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯
 `.trim());
       }
 
@@ -147,11 +156,11 @@ ${command} welcome
 
     default:
       m.reply(`
-╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
+╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
 ╭╼⚙️ 𝐎𝐏𝐂𝐈Ó𝐍 𝐍𝐎 𝐕𝐀́𝐋𝐈𝐃𝐀 ⚙️╮
-┃֪࣪
-├ׁ̟̇❍✎ Usa una opción válida
-╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯
+┃֪࣪
+├ׁ̟̇❍✎ Usa una opción válida
+╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯
 
 ${configList}
 `.trim());
