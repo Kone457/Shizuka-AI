@@ -17,8 +17,6 @@ function saveDB() {
   fs.writeFileSync(DB_FILE, JSON.stringify(memoryDB, null, 2))
 }
 
-const onlyNum = jid => String(jid || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '')
-
 async function askAI(m, conn, text, silent = false) {
   const userId = m.sender.replace(/[^0-9]/g, '')
   const pushName = m.pushName || 'Usuario'
@@ -92,6 +90,8 @@ async function askAI(m, conn, text, silent = false) {
   }
 }
 
+globalThis.askAI = askAI
+
 let handler = async (m, { conn, args }) => {
   const text = args.join(' ').trim()
   const botname = getBotConfig(conn, 'botname') || global.botname || 'Bot'
@@ -101,29 +101,6 @@ let handler = async (m, { conn, args }) => {
   }
 
   await askAI(m, conn, text)
-}
-
-handler.before = async function (m, { conn }) {
-  if (!m.isGroup || m.fromMe || m.isBaileys) return
-
-  const raw = (m.text || '').trim()
-  if (!raw) return
-  if (/^[\/!#.$%&?+\-*,;:]/.test(raw)) return
-
-  const botNums = [
-    onlyNum(conn.user?.jid),
-    onlyNum(conn.user?.id),
-    onlyNum(conn.user?.lid)
-  ].filter(Boolean)
-
-  const mentioned = (m.mentionedJid || []).some(j => botNums.includes(onlyNum(j)))
-  const quotedBot = m.quoted && (m.quoted.fromMe || botNums.includes(onlyNum(m.quoted.sender)))
-
-  if (!mentioned && !quotedBot) return
-
-  const text = raw.replace(/@\d+/g, '').trim() || 'Hola'
-
-  await askAI(m, conn, text, true)
 }
 
 handler.help = ['gemini']
