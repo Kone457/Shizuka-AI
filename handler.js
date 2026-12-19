@@ -604,6 +604,24 @@ async function processMessage(chatUpdate) {
             }
         }
     }
+    if (m.isGroup && m.text && !m.fromMe && !m.isCommand && chat?.aiChat === true && !(setting?.self && !isOwner) && !chat?.bannedGrupo && typeof globalThis.askAI === 'function') {
+        try {
+            const raw = m.text.trim()
+            if (raw && !/^[\/!#.$%&?+\-*,;:]/.test(raw)) {
+                const botNums = [
+                    normalizeNum(this.user?.jid),
+                    normalizeNum(this.user?.id),
+                    normalizeNum(this.user?.lid)
+                ].filter(Boolean)
+                const mentioned = (Array.isArray(m.mentionedJid) ? m.mentionedJid : []).some(j => botNums.includes(normalizeNum(j)))
+                const quotedBot = !!m.quoted && (m.quoted.fromMe || botNums.includes(normalizeNum(m.quoted.sender)))
+                if (mentioned || quotedBot) {
+                    const aiText = raw.replace(/@\d+/g, '').trim() || 'Hola'
+                    globalThis.askAI(m, this, aiText, true).catch(() => {})
+                }
+            }
+        } catch {}
+    }
     if (m.isGroup && m.text) {
         try {
             const basePrefix = this.prefix || globalThis.prefix
