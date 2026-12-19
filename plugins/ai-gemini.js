@@ -71,9 +71,8 @@ async function askAI(m, conn, text, silent = false) {
 
     if (!response) {
       memoryDB[userId].pop()
-      const msg = '《✧》 No se pudo obtener una respuesta de la API.'
-      if (silent) return await conn.sendMessage(m.chat, { text: msg }, { quoted: m })
-      return await conn.sendMessage(m.chat, { text: msg, edit: key })
+      if (silent) return
+      return await conn.sendMessage(m.chat, { text: '《✧》 No se pudo obtener una respuesta de la API.', edit: key })
     }
 
     memoryDB[userId].push({ role: 'assistant', text: response })
@@ -86,7 +85,7 @@ async function askAI(m, conn, text, silent = false) {
     }
   } catch (error) {
     console.error('Felicidades, rompiste algo:', error)
-    await m.reply('《✧》 Ocurrió un error al procesar tu solicitud.')
+    if (!silent) await m.reply('《✧》 Ocurrió un error al procesar tu solicitud.')
   } finally {
     if (typing) clearInterval(typing)
     if (silent) await conn.sendPresenceUpdate('paused', m.chat).catch(() => {})
