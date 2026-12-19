@@ -617,7 +617,7 @@ async function processMessage(chatUpdate) {
                     (chat?.bannedGrupo && !isOwner)
                 if (cmd && cmd !== 'mute' && /^[a-z0-9áéíóúñ_-]+$/i.test(cmd) && !blocked) {
                     if (!commandExists(globalThis.plugins, m.text, cmd)) {
-                        await m.reply(`《✧》 El comando *${used}${cmd}* no existe.\n Para ver los comandos disponibles.\n> ✰ Usa *${used}menu*. `)
+                        await m.reply(`《✧》 El comando *${used}${cmd}* no existe.\n _Para ver los comandos disponibles._\n> ✰ ~Usa~ *${used}menu*. `)
                     }
                 }
             }
