@@ -16,28 +16,41 @@ const toArgb = hex => parseInt(`FF${hex.replace('#', '')}`, 16) >>> 0
 
 let handler = async (m, { conn, args }) => {
   if (!m.isGroup) return m.reply('❈ Solo disponible en grupos.')
-
   const option = (args[0] || '').toLowerCase()
 
-  if (!option) {
-    return m.reply(
-      `❈ *TEMAS DISPONIBLES*\n\n${Object.keys(themes).map(t => `• ${t}`).join('\n')}\n\n• *.settheme #RRGGBB*\n• *.settheme reset*`
-    )
+  const quotedMsg = m.quoted?.message || m.msg?.contextInfo?.quotedMessage
+  const quotedMimetype = m.quoted?.mimetype || quotedMsg?.imageMessage?.mimetype || ''
+  const isImage = !!quotedMsg?.imageMessage || quotedMimetype.startsWith('image/')
+
+  if (option === 'image' || option === 'imagen' || (!option && isImage)) {
+    if (!isImage) return m.reply('❈ Responde a una imagen.')
+    try {
+      const image = await m.quoted.download()
+      if (!Buffer.isBuffer(image) || !image.length) return m.reply('❈ No se pudo descargar la imagen.')
+      return m.reply(`❈ Imagen detectada. Tamaño: ${image.length} bytes.`)
+    } catch {
+      return m.reply('❈ Error al procesar la imagen.')
+    }
   }
 
-  const sendTheme = async (chatThemeSetting) => {
-    await conn.relayMessage(m.chat, {
-      protocolMessage: {
-        type: 34, 
-        chatThemeSetting
-      }
-    }, { messageId: generateMessageID() })
+  if (!option) {
+    return m.reply(`❈ *TEMAS DISPONIBLES*\n\n${Object.keys(themes).map(t => `• ${t}`).join('\n')}\n\n• *.settheme #RRGGBB*\n• *.settheme reset*`)
   }
 
   try {
     if (option === 'reset') {
-      await sendTheme({ clearTheme: true })
-      return m.reply('❈ Tema del grupo restablecido.')
+      await conn.relayMessage(m.chat, {
+        protocolMessage: {
+          type: 34,
+          chatThemeSetting: {
+            clearTheme: true,
+            isShared: true,
+            shared: true,
+            syncTheme: true
+          }
+        }
+      }, { messageId: generateMessageID() })
+      return m.reply('❈ Tema del grupo restablecido para todos.')
     }
 
     const color = themes[option] || (/^#[0-9a-f]{6}$/i.test(option) ? option : null)
@@ -45,18 +58,25 @@ let handler = async (m, { conn, args }) => {
 
     const argb = toArgb(color)
 
-    await sendTheme({
-      colorSchemeId: 'CUSTOM',
-      solidColor: {
-        backgroundLightArgb: argb,
-        backgroundDarkArgb: argb,
-        isDoodleEnabled: true
+    await conn.relayMessage(m.chat, {
+      protocolMessage: {
+        type: 34,
+        chatThemeSetting: {
+          colorSchemeId: 'CUSTOM',
+          solidColor: {
+            backgroundLightArgb: argb,
+            backgroundDarkArgb: argb,
+            isDoodleEnabled: true
+          },
+          isShared: true,
+          shared: true,
+          syncTheme: true
+        }
       }
-    })
+    }, { messageId: generateMessageID() })
 
-    return m.reply('❈ Tema del grupo actualizado.')
-  } catch (e) {
-    console.log(e)
+    return m.reply('❈ Tema del grupo actualizado para todos.')
+  } catch {
     return m.reply('❈ Error al actualizar el tema.')
   }
 }
