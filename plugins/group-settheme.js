@@ -1,3 +1,6 @@
+import { unlink } from 'node:fs/promises'
+import { encryptedStream } from '@whiskeysockets/baileys'
+
 const themes = {
   blue: '#075EAF',
   blue2: '#34B7F1',
@@ -20,10 +23,60 @@ let handler = async (m, { conn, args, isBotAdmin }) => {
   if (isBotAdmin === false) return m.reply('❈ El bot necesita ser administrador.')
 
   const option = (args[0] || '').toLowerCase()
+  const isImageReply = m.quoted?.mediaType === 'imageMessage'
+
+  if (option === 'image' || option === 'imagen' || (isImageReply && !option)) {
+    if (!isImageReply) return m.reply('❈ Responde a una imagen.')
+
+    let encFilePath
+    try {
+      const image = await m.quoted.download()
+      if (!Buffer.isBuffer(image) || !image.length) {
+        return m.reply('❈ No se pudo descargar la imagen.')
+      }
+
+      const stream = await encryptedStream(image, 'chat-wallpaper-image', {
+        logger: conn.logger
+      })
+      encFilePath = stream.encFilePath
+
+      const uploaded = await conn.waUploadToServer(encFilePath, {
+        mediaType: 'chat-wallpaper-image',
+        fileEncSha256B64: stream.fileEncSha256.toString('base64')
+      })
+
+      if (!uploaded?.directPath) {
+        return m.reply('❈ No se pudo obtener directPath al subir la imagen.')
+      }
+
+      await conn.relayMessage(m.chat, {
+        protocolMessage: {
+          type: 34,
+          chatThemeSetting: {
+            settingTimestampMs: Date.now(),
+            customImage: {
+              directPath: uploaded.directPath,
+              mediaKey: stream.mediaKey,
+              fileEncSha256: stream.fileEncSha256,
+              fileSha256: stream.fileSha256,
+              dimLevel: 0
+            }
+          }
+        }
+      }, {})
+
+      return m.reply('❈ Tema del grupo actualizado con la imagen.')
+    } catch (e) {
+      console.error('[settheme image]', e)
+      return m.reply('❈ Error al aplicar la imagen como tema.')
+    } finally {
+      if (encFilePath) await unlink(encFilePath).catch(() => {})
+    }
+  }
 
   if (!option) {
     return m.reply(
-      `❈ *TEMAS DISPONIBLES*\n\n${Object.keys(themes).map(theme => `• ${theme}`).join('\n')}\n\n• *.settheme #RRGGBB*\n• *.settheme reset*`
+      `❈ *TEMAS DISPONIBLES*\n\n${Object.keys(themes).map(theme => `• ${theme}`).join('\n')}\n\n• *.settheme #RRGGBB*\n• *.settheme image* (respondiendo a una imagen)\n• *.settheme reset*`
     )
   }
 
