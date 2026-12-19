@@ -82,5 +82,6 @@ Fallidos: *${failed.length}*
 
 handler.tags = ['serbot']
 handler.command = ['sjoin']
+handler.owner = true
 
 export default handler
