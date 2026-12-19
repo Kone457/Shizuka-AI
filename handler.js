@@ -261,14 +261,19 @@ async function processMessage(chatUpdate) {
     let groupMetadata = {}
     if (m.isGroup) {
         try {
-            groupMetadata = {
-                ...(this.chats?.[m.chat]?.metadata || await this.groupMetadata(m.chat).catch(() => null) || {})
-            }
+            let md = await this.getGroup(m.chat)
+            const knows = data => (data?.participants || []).some(p =>
+                [m.sender, m.senderLid, m.senderPn].some(j =>
+                    j && (sameNum(p.id, j) || sameNum(p.lid, j) || sameNum(p.phoneNumber, j) || sameNum(p.jid, j))
+                )
+            )
+            if (md && !m.fromMe && !knows(md)) md = (await this.getGroup(m.chat, true)) || md
+            groupMetadata = { ...(md || this.chats?.[m.chat]?.metadata || {}) }
         } catch {
             groupMetadata = {}
         }
     }
-    const participants = m.isGroup ? (groupMetadata.participants || []) : []
+    let participants = m.isGroup ? (groupMetadata.participants || []) : []
     if (m.isGroup && participants.length) {
         try {
             if (Array.isArray(m.mentionedJid)) m.mentionedJid = resolveMentions(m.mentionedJid, participants)
@@ -290,6 +295,16 @@ async function processMessage(chatUpdate) {
                 m.senderLid = originalSender
                 m.senderPn = resolved
                 m.sender = resolved
+            }
+        } catch {}
+    }
+    if (m.isGroup && isLidJid(m.sender)) {
+        try {
+            const pn = await this.getJid(m.sender)
+            if (isPnJid(pn)) {
+                m.senderLid = m.senderLid || m.sender
+                m.senderPn = pn
+                m.sender = pn
             }
         } catch {}
     }
@@ -442,14 +457,20 @@ async function processMessage(chatUpdate) {
         }
     }
     const senderNumber = normalizeNum(m.sender)
-    const userGroup = (m.isGroup ? (findParticipant(participants, m.sender) || (m.senderLid && findParticipant(participants, m.senderLid)) || participants.find(u => decodeJidSafe(u.jid) === m.sender || normalizeNum(u.id) === senderNumber || normalizeNum(u.lid) === senderNumber || normalizeNum(u.phoneNumber) === senderNumber)) : {}) || {}
     const botJid = this.user?.jid
     const botNumber = normalizeNum(botJid)
     const botIdNumber = normalizeNum(this.user?.id)
-    const botGroup = m.isGroup ? (findParticipant(participants, botJid) || findParticipant(participants, this.user?.id) || participants.find(u => [u.id, u.jid, u.lid, u.phoneNumber].filter(Boolean).some(id => normalizeNum(id) === botNumber || normalizeNum(id) === botIdNumber))) : null
-    const isRAdmin = userGroup?.admin === 'superadmin'
-    const isAdmin = isRAdmin || userGroup?.admin === 'admin'
-    const isBotAdmin = !!botGroup?.admin
+    const botLidNumber = normalizeNum(this.user?.lid)
+    let userGroup, botGroup, isRAdmin, isAdmin, isBotAdmin
+    const computeRoles = () => {
+        userGroup = (m.isGroup ? (findParticipant(participants, m.sender) || (m.senderLid && findParticipant(participants, m.senderLid)) || participants.find(u => decodeJidSafe(u.jid) === m.sender || normalizeNum(u.id) === senderNumber || normalizeNum(u.lid) === senderNumber || normalizeNum(u.phoneNumber) === senderNumber)) : {}) || {}
+        botGroup = m.isGroup ? (findParticipant(participants, botJid) || findParticipant(participants, this.user?.id) || findParticipant(participants, this.user?.lid) || participants.find(u => [u.id, u.jid, u.lid, u.phoneNumber].filter(Boolean).some(id => [botNumber, botIdNumber, botLidNumber].includes(normalizeNum(id))))) : null
+        isRAdmin = userGroup?.admin === 'superadmin'
+        isAdmin = isRAdmin || userGroup?.admin === 'admin'
+        isBotAdmin = !!botGroup?.admin
+    }
+    computeRoles()
+    let rolesRefreshed = false
     const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins')
     const plugins = globalThis.plugins || {}
     for (const name of Object.keys(plugins)) {
@@ -528,6 +549,15 @@ async function processMessage(chatUpdate) {
         if (chat?.bannedGrupo && !isOwner && !allowedWhenOff.includes(command)) continue
         if (!m.isGroup && chat?.antiprivado !== false && !isOwner) continue
         if (!m.chat?.endsWith('g.us') && !isOwner) continue
+        if (m.isGroup && !rolesRefreshed && ((plugin.admin && !isAdmin) || (plugin.botAdmin && !isBotAdmin) || (chat?.adminonly && !isOwner && !isAdmin))) {
+            rolesRefreshed = true
+            const md = await this.getGroup(m.chat, true).catch(() => null)
+            if (md?.participants?.length) {
+                groupMetadata = { ...md }
+                participants = groupMetadata.participants || []
+                computeRoles()
+            }
+        }
         const adminMode = chat?.adminonly || false
         const wa = plugin.botAdmin || plugin.admin || plugin.group || command
         if (adminMode && !isOwner && m.isGroup && !isAdmin && wa) continue
@@ -663,7 +693,7 @@ global.dfail = (type, m, conn) => {
         botAdmin: `✿ Para usar el comando *${command}* debo ser admin del Grupo.`,
         nsfw: `✿ Los comandos *NSFW* están desáctívados.\n> Un admin puede activarlo con:\n> *.on nsfw*`,
         gacha: `✿ Los comandos *Gacha* están desáctívados.\n> Un admin puede activarlo con:\n> *.on gacha*`,
-        restrict: `✿ *_¡Esta característica está -deshabilitada-_*`
+        restrict: `✿ *_Esta característica está -deshabilitada-_*`
     }[type]
     if (!msg || !m) return
     try {
