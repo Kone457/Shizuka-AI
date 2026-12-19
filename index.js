@@ -88,8 +88,8 @@ loadDatabase();
 
 const {state, saveState, saveCreds} = await useMultiFileAuthState(globalThis.sessions)
 const msgRetryCounterMap = new Map()
-const msgRetryCounterCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
-const userDevicesCache = new NodeCache({ stdTTL: 0, checkperiod: 0 })
+const msgRetryCounterCache = new NodeCache({ stdTTL: 600, checkperiod: 120, useClones: false })
+const userDevicesCache = new NodeCache({ stdTTL: 300, checkperiod: 60, useClones: false })
 const { version } = await fetchLatestBaileysVersion()
 let phoneNumber = globalThis.botNumber
 const methodCodeQR = process.argv.includes("qr")
@@ -133,14 +133,14 @@ getMessage: async (key) => {
 try {
 let jid = jidNormalizedUser(key.remoteJid);
 let msg = await store.loadMessage(jid, key.id);
-return msg?.message || "";
+return msg?.message || undefined;
 } catch (error) {
-return "";
+return undefined;
 }},
 msgRetryCounterCache: msgRetryCounterCache || new Map(),
 userDevicesCache: userDevicesCache || new Map(),
 defaultQueryTimeoutMs: undefined,
-cachedGroupMetadata: (jid) => globalThis.conn.chats[jid] ?? {},
+cachedGroupMetadata: async (jid) => globalThis.conn?.getCachedGroup?.(jid),
 version: version,
 keepAliveIntervalMs: 55000,
 maxIdleTimeMs: 60000,
@@ -186,15 +186,12 @@ if (globalThis.db.data) await globalThis.db.write()
 }, 30 * 1000);
 }
 
+let reconnecting = false
 async function connectionUpdate(update) {
 const {connection, lastDisconnect, isNewLogin} = update;
 global.stopped = connection;
 if (isNewLogin) conn.isInit = true;
 const code = lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.output?.payload?.statusCode;
-if (code && code !== DisconnectReason.loggedOut && conn?.ws.socket == null) {
-await globalThis.reloadHandler(true).catch(console.error);
-globalThis.timestamp.connect = new Date;
-}
 if (globalThis.db.data == null) loadDatabase();
 if (update.qr != 0 && update.qr != undefined || methodCodeQR) {
 if (opcion == '1' || methodCodeQR) {
@@ -208,13 +205,22 @@ if (connection === "open") {
 await joinChannels(conn)
 console.log(chalk.bold.redBright('Conectado correctamente.'))
 }
-let reason = new Boom(lastDisconnect?.error)?.output?.statusCode
 if (connection === "close") {
-if ([401, 440, 428, 405].includes(reason)) {
-console.log(chalk.blue(`→ (${code}) › Cierra la session Principal.`));
+if (code === DisconnectReason.loggedOut) {
+console.log(chalk.red(`→ (${code}) › Sesión cerrada. Borra la carpeta de sesión y vincula de nuevo.`));
+return
 }
-console.log(chalk.red("→ Reconectando el Bot Principal..."));
-await globalThis.reloadHandler(true).catch(console.error)
+if (reconnecting) return
+reconnecting = true
+console.log(chalk.red(`→ (${code}) › Reconectando el Bot Principal...`));
+try {
+await globalThis.reloadHandler(true)
+globalThis.timestamp.connect = new Date
+} catch (e) {
+console.error(e)
+} finally {
+setTimeout(() => { reconnecting = false }, 5000)
+}
 }
 };
 
