@@ -92,6 +92,28 @@ const getCommandMatch = (pluginPrefix, text) => {
     }
     return null
 }
+const WILDCARD_PROBES = ['zqxjkwvy', 'qwxzjkvbn', 'xkcdqzjw']
+const commandExists = (plugins, text, cmd) => {
+    for (const plugin of Object.values(plugins || {})) {
+        if (!plugin || plugin.disabled || !plugin.command) continue
+        let current = cmd
+        const hasCustom = !!plugin.customPrefix
+        if (hasCustom) {
+            const pm = getCommandMatch(plugin.customPrefix, text)
+            if (!pm || pm[0].index !== 0) continue
+            current = text.slice((pm[0][0] || '').length).trim().split(/\s+/)[0].toLowerCase()
+        }
+        for (const entry of [].concat(plugin.command)) {
+            if (entry instanceof RegExp) {
+                const wildcard = WILDCARD_PROBES.some(probe => testRegex(entry, probe))
+                if ((hasCustom || !wildcard) && testRegex(entry, current)) return true
+            } else if (typeof entry === 'string' && entry.toLowerCase() === current) {
+                return true
+            }
+        }
+    }
+    return false
+}
 const resolveMentionValue = (value, participants = []) => {
     if (!value) return null
     if (typeof value === 'object') value = value.jid || value.id || value.phoneNumber || value.lid || value.participant || ''
@@ -430,8 +452,6 @@ async function processMessage(chatUpdate) {
     const isBotAdmin = !!botGroup?.admin
     const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), './plugins')
     const plugins = globalThis.plugins || {}
-    let commandFound = false
-    let handledByBefore = false
     for (const name of Object.keys(plugins)) {
         const plugin = plugins[name]
         if (!plugin || plugin.disabled) continue
@@ -475,10 +495,7 @@ async function processMessage(chatUpdate) {
                     chat,
                     setting
                 })
-                if (beforeResult) {
-                    handledByBefore = true
-                    continue
-                }
+                if (beforeResult) continue
             } catch {}
         }
         if (typeof plugin !== 'function') continue
@@ -494,7 +511,6 @@ async function processMessage(chatUpdate) {
         const text = args.join(' ')
         const isAccept = plugin.command instanceof RegExp ? testRegex(plugin.command, command) : Array.isArray(plugin.command) ? plugin.command.some(cmd => cmd instanceof RegExp ? testRegex(cmd, command) : cmd === command) : typeof plugin.command === 'string' ? plugin.command === command : false
         if (!isAccept) continue
-        commandFound = true
         const isSubBot = this.isInit === true || this.botConfig?.isMainBot === false
         const isDownloadPlugin = Array.isArray(plugin.tags)
             ? plugin.tags.some(tag => String(tag).toLowerCase() === 'descargas')
@@ -588,7 +604,7 @@ async function processMessage(chatUpdate) {
             }
         }
     }
-    if (!commandFound && !handledByBefore && m.isGroup && m.text) {
+    if (m.isGroup && m.text) {
         try {
             const basePrefix = this.prefix || globalThis.prefix
             const pm = getCommandMatch(basePrefix, m.text)
@@ -600,7 +616,9 @@ async function processMessage(chatUpdate) {
                     (setting?.self && !isOwner) ||
                     (chat?.bannedGrupo && !isOwner)
                 if (cmd && cmd !== 'mute' && /^[a-z0-9áéíóúñ_-]+$/i.test(cmd) && !blocked) {
-                    await m.reply(`《✧》 El comando *${used}${cmd}* no existe.\n Para ver los comandos disponibles.\n> ✰ Usa *${used}menu*. `)
+                    if (!commandExists(globalThis.plugins, m.text, cmd)) {
+                        await m.reply(`《✧》 El comando *${used}${cmd}* no existe.\n Para ver los comandos disponibles.\n> ✰ Usa *${used}menu*. `)
+                    }
                 }
             }
         } catch {}
