@@ -13,6 +13,7 @@ let handler = async (m, { conn, args, command, isOwner }) => {
 ├ׁ̟̇❍✎ welcome ${statusIcon(chatData.welcome)}
 ├ׁ̟̇❍✎ antilink ${statusIcon(chatData.antiLink)}
 ├ׁ̟̇❍✎ antichannel ${statusIcon(chatData.antichannel)}
+├ׁ̟̇❍✎ antiviewonce ${statusIcon(chatData.antiviewonce)}
 ├ׁ̟̇❍✎ antiprivado ${statusIcon(chatData.antiprivado ?? true)}
 ├ׁ̟̇❍✎ economia ${statusIcon(chatData.economy)}
 ├ׁ̟̇❍✎ gacha ${statusIcon(chatData.gacha)}
@@ -60,6 +61,14 @@ ${command} welcome
     case 'anticanal':
       chatData.antichannel = status;
       reply('Anti Canales');
+      break;
+
+    case 'antiviewonce':
+    case 'antiver':
+    case 'antivu':
+    case 'antiunavez':
+      chatData.antiviewonce = status;
+      reply('Anti Ver Una Vez');
       break;
 
     case 'antiprivado':
