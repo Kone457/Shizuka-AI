@@ -1,4 +1,3 @@
-import fetch from 'node-fetch'
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
     if (!text) {
@@ -38,11 +37,13 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
             m
         )
 
+    const owners = [...new Set((global.owner || []).map(([number]) => String(number).replace(/\D/g, '')).filter(Boolean))]
+
     const teks = `╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
 ╭╼💡 𝐍𝐔𝐄𝐕𝐀 𝐒𝐔𝐆𝐄𝐑𝐄𝐍𝐂𝐈𝐀 💡╮
 ┃֪࣪
 ├ׁ̟̇❍✎ 📱 Número:
-├ׁ̟̇❍✎ wa.me/${m.sender.split('@')[0]}
+├ׁ̟̇❍✎ wa.me/${m.sender.split('@')[0].split(':')[0]}
 ┃֪࣪
 ├ׁ̟̇❍✎ 👤 Usuario:
 ├ׁ̟̇❍✎ ${m.pushName || 'Anónimo'}
@@ -52,18 +53,11 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 ╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯`
 
     try {
-        await fetch('https://discord.com/api/webhooks/1482041314701738066/CfeGZsaaEEzOYPWS0xFWqiN2yQqEYbpnszIB1x2Vc9GrDTN_Q2huKCdTgq2ozkyBhi0w', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                embeds: [{
-                    description: teks,
-                    color: 0x00AEEF
-                }]
-            })
-        })
+        if (!owners.length) throw new Error('No hay propietarios configurados')
+
+        for (const number of owners) {
+            await conn.sendMessage(`${number}@s.whatsapp.net`, { text: teks })
+        }
 
         m.reply(
 `╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
@@ -77,8 +71,6 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
 ╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯`
         )
     } catch (e) {
-        console.error(e)
-
         m.reply(
 `╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
 ├ׁ̟̇❍✎ ❌ ERROR
