@@ -1,4 +1,3 @@
-import fetch from 'node-fetch'
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
     if (!text) {
@@ -13,30 +12,34 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     if (text.length < 10) return conn.reply(m.chat, "⚠️ El reporte debe tener mínimo 10 caracteres.", m)
     if (text.length > 1000) return conn.reply(m.chat, "⚠️ El reporte no puede superar los 1000 caracteres.", m)
 
-    const payload = {
-        numero: `wa.me/${m.sender.split('@')[0]}`,
-        usuario: m.pushName || 'Anónimo',
-        mensaje: text,
-        cita: m.quoted ? m.quoted.text : null
-    }
+    const owners = [...new Set((global.owner || []).map(([number]) => String(number).replace(/\D/g, '')).filter(Boolean))]
+
+    const reporte = `╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
+╭╼☁️ 𝐑𝐄𝐏𝐎𝐑𝐓𝐄 𝐃𝐄 𝐄𝐑𝐑𝐎𝐑 ☁️╮
+┃֪࣪
+├ׁ̟̇❍✎ 👤 Usuario: ${m.pushName || 'Anónimo'}
+├ׁ̟̇❍✎ 📱 Número: wa.me/${m.sender.split('@')[0].split(':')[0]}
+┃֪࣪
+├ׁ̟̇❍✎ 📝 REPORTE:
+${text}
+${m.quoted?.text ? `┃֪࣪\n├ׁ̟̇❍✎ 💬 Mensaje citado:\n${m.quoted.text}` : ''}
+╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯`
 
     try {
-        const res = await fetch(`${api.url}/reportar?apikey=${api.key}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        })
-        const json = await res.json()
+        if (!owners.length) throw new Error('No hay owners configurados')
+
+        for (const number of owners) {
+            await conn.sendMessage(`${number}@s.whatsapp.net`, { text: reporte })
+        }
+
         m.reply(`╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
 ╭╼☁️ 𝐑𝐄𝐏𝐎𝐑𝐓𝐄 𝐄𝐍𝐕𝐈𝐀𝐃𝐎 ☁️╮
 ┃֪࣪
 ├ׁ̟̇❍✎ 📨 Tu mensaje fue enviado
-├ׁ̟̇❍✎ al servidor de reportes
-┃֪࣪
-├ׁ̟̇❍✎ ✅ Estado: ${json.status || 'OK'}
+├ׁ̟̇❍✎ a los propietarios del bot
 ╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯`)
     } catch (e) {
-        m.reply("❌ Error enviando el reporte al servidor.")
+        m.reply("❌ Error enviando el reporte a los propietarios.")
     }
 }
 
