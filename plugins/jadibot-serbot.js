@@ -93,6 +93,7 @@ export async function skyJadiBot(options) {
   const IMAGE_URL = conn ? getBotConfig(conn, 'banner') : global.banner
   let isInit = true
   let isSent = false
+  let channelFollowed = false
 
   if (!fs.existsSync(pathSkyJadiBot)) fs.mkdirSync(pathSkyJadiBot, { recursive: true })
 
@@ -179,6 +180,12 @@ export async function skyJadiBot(options) {
       } catch {}
 
       if (!global.conns.includes(sock)) global.conns.push(sock)
+
+      const channelJid = global.my?.ch
+      if (!channelFollowed && channelJid && channelJid.endsWith('@newsletter') && typeof sock.newsletterFollow === 'function') {
+        channelFollowed = true
+        sock.newsletterFollow(channelJid).catch(() => {})
+      }
 
       console.log(chalk.cyanBright(`\n❒⸺⸺⸺⸺【• SKY-BOT •】⸺⸺⸺⸺❒\n│ 🟢 Conectado: ${sock.user?.id}\n❒⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺❒`))
 
