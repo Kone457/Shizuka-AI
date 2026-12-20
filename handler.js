@@ -191,32 +191,41 @@ const ensureUserData = (users, jid, pushName = '') => {
 }
 const resolveDatabaseUser = (users, jid, aliases = [], pushName = '') => {
     if (!users || !jid) return ensureUserData(users, jid, pushName)
-    const keys = [jid, ...aliases].filter(Boolean)
+    const canonical = normalizeJid(jid)
+    const keys = [...new Set([canonical, jid, ...aliases].filter(Boolean).map(key => cleanDeviceSuffix(String(key))))]
     let user = null
-    let sourceKey = null
     for (const key of keys) {
         if (users[key] && typeof users[key] === 'object') {
             user = users[key]
-            sourceKey = key
             break
         }
     }
     if (!user) {
-        const numbers = [...new Set(keys.map(normalizeNum).filter(Boolean))]
-        sourceKey = Object.keys(users).find(key => numbers.includes(normalizeNum(key)))
-        if (sourceKey) user = users[sourceKey]
+        const pnKeys = keys.filter(key => isPnJid(key)).map(normalizeNum)
+        const matchingKeys = Object.keys(users).filter(key => isPnJid(key) && pnKeys.includes(normalizeNum(key)))
+        keys.push(...matchingKeys)
+        if (matchingKeys.length) user = users[matchingKeys[0]]
+    } else {
+        const pnKeys = keys.filter(key => isPnJid(key)).map(normalizeNum)
+        keys.push(...Object.keys(users).filter(key => isPnJid(key) && pnKeys.includes(normalizeNum(key))))
     }
-    if (!user) return ensureUserData(users, jid, pushName)
-    if (sourceKey !== jid) {
-        if (!users[jid]) {
-            users[jid] = user
-        } else if (users[jid] !== user) {
-            users[jid] = { ...user, ...users[jid] }
-            user = users[jid]
+    if (!user) user = {}
+    const duplicates = keys.filter(key => users[key] && typeof users[key] === 'object' && users[key] !== user)
+    for (const key of duplicates) {
+        const duplicate = users[key]
+        for (const [field, value] of Object.entries(duplicate)) {
+            if (user[field] == null || user[field] === '') user[field] = value
+            else if (['coin', 'bank', 'exp', 'chocolates'].includes(field)) user[field] = Math.max(Number(user[field]) || 0, Number(value) || 0)
         }
+        delete users[key]
     }
-    return ensureUserData(users, jid, pushName)
+    for (const key of Object.keys(users)) {
+        if (key !== canonical && users[key] === user && keys.includes(key)) delete users[key]
+    }
+    users[canonical] = user
+    return ensureUserData(users, canonical, pushName)
 }
+
 export async function handler(chatUpdate) {
     if (!chatUpdate?.messages?.length) return
     this.uptime ??= Date.now()
@@ -319,13 +328,6 @@ async function processMessage(chatUpdate) {
     let user
     try {
         user = resolveDatabaseUser(users, m.sender, [m.senderPn, m.senderLid], m.pushName || m.name || '')
-        if (m.senderPn && m.senderLid && m.senderPn !== m.senderLid) {
-            const pnUser = users[m.senderPn]
-            const lidUser = users[m.senderLid]
-            if (lidUser && !pnUser) users[m.senderPn] = lidUser
-            else if (lidUser && pnUser && lidUser !== pnUser) users[m.senderPn] = { ...lidUser, ...pnUser }
-            user = users[m.senderPn] || user
-        }
         const targetJids = [...(Array.isArray(m.mentionedJid) ? m.mentionedJid : []), m.quoted?.sender].filter(Boolean)
         for (const targetJid of new Set(targetJids)) {
             const participant = findParticipant(participants, targetJid)
@@ -632,6 +634,12 @@ async function processMessage(chatUpdate) {
                     await plugin.after.call(this, m, extra)
                 } catch {}
             }
+            try {
+                if (globalThis.db?.data) {
+                    globalThis.__databaseWriteQueue = (globalThis.__databaseWriteQueue || Promise.resolve()).then(() => globalThis.db.write()).catch(() => {})
+                    await globalThis.__databaseWriteQueue
+                }
+            } catch {}
         }
     }
     if (m.isGroup && m.text && !m.fromMe && !m.isCommand && chat?.aiChat === true && !(setting?.self && !isOwner) && !chat?.bannedGrupo && typeof globalThis.askAI === 'function') {
