@@ -25,10 +25,37 @@ const GOLD = '#FFD54A'
 const SILVER = '#D7DEE9'
 const BRONZE = '#E0955A'
 
-async function fetchBuffer(url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(12000) })
+const avatarCache = new Map()
+let fallbackAvatar = null
+
+const withTimeout = (promise, ms) =>
+  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))])
+
+async function fetchBuffer(url, ms = 5000) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(ms) })
   if (!res.ok) throw new Error(res.status)
   return Buffer.from(await res.arrayBuffer())
+}
+
+async function getFallback() {
+  if (fallbackAvatar) return fallbackAvatar
+  try {
+    fallbackAvatar = await fetchBuffer(DEFAULT_AVATAR)
+  } catch {}
+  return fallbackAvatar
+}
+
+async function getAvatar(conn, jid) {
+  const cached = avatarCache.get(jid)
+  if (cached && Date.now() - cached.time < 60 * 60 * 1000) return cached.buf
+  try {
+    const url = await withTimeout(conn.profilePictureUrl(jid, 'image'), 4000)
+    const buf = await fetchBuffer(url)
+    avatarCache.set(jid, { buf, time: Date.now() })
+    return buf
+  } catch {
+    return await getFallback()
+  }
 }
 
 function rr(ctx, x, y, w, h, r) {
@@ -59,7 +86,7 @@ function compact(n) {
   return Math.round(n).toLocaleString()
 }
 
-function coin(ctx, x, y, r) {
+function drawCoin(ctx, x, y, r) {
   const g = ctx.createRadialGradient(x - r / 3, y - r / 3, r / 6, x, y, r)
   g.addColorStop(0, '#FFF3B0')
   g.addColorStop(0.6, '#FFD54A')
@@ -184,7 +211,7 @@ async function buildBoard(rows, startIndex, page, totalPages, currency) {
   ctx.save()
   ctx.globalAlpha = 0.06
   for (let i = 0; i < 22; i++) {
-    coin(ctx, 40 + Math.random() * (W - 80), 30 + Math.random() * (H - 60), 16 + Math.random() * 30)
+    drawCoin(ctx, 40 + Math.random() * (W - 80), 30 + Math.random() * (H - 60), 16 + Math.random() * 30)
   }
   ctx.restore()
 
@@ -233,15 +260,16 @@ async function buildBoard(rows, startIndex, page, totalPages, currency) {
     for (const s of slots) {
       const bx = s.x - 100
       const by = baseY + 54 - s.h + 40
+      ctx.save()
       rr(ctx, bx, by, 200, s.h, 14)
-      const pg = ctx.createLinearGradient(0, by, 0, by + s.h)
-      pg.addColorStop(0, s.ring + '55')
-      pg.addColorStop(1, 'rgba(255,255,255,0.03)')
-      ctx.fillStyle = pg
+      ctx.globalAlpha = 0.25
+      ctx.fillStyle = s.ring
       ctx.fill()
+      ctx.globalAlpha = 1
       ctx.lineWidth = 2
       ctx.strokeStyle = s.ring
       ctx.stroke()
+      ctx.restore()
     }
 
     for (const s of slots) {
@@ -256,9 +284,10 @@ async function buildBoard(rows, startIndex, page, totalPages, currency) {
       fit(ctx, u.name, 230, s.n === 1 ? 26 : 22)
       ctx.fillText(u.name, s.x, s.y - 20 + s.r + 34)
 
+      const amount = `${compact(u.total)} ${currency}`
       ctx.fillStyle = s.ring
-      fit(ctx, `${compact(u.total)} ${currency}`, 200, s.n === 1 ? 24 : 20)
-      ctx.fillText(`${compact(u.total)} ${currency}`, s.x, s.y - 20 + s.r + 62)
+      fit(ctx, amount, 200, s.n === 1 ? 24 : 20)
+      ctx.fillText(amount, s.x, s.y - 20 + s.r + 62)
     }
   }
 
@@ -308,11 +337,13 @@ async function buildBoard(rows, startIndex, page, totalPages, currency) {
     fit(ctx, u.name, 400, 24)
     ctx.fillText(u.name, x + 160, y + 33)
 
-    coin(ctx, x + w - 250, y + 32, 16)
+    drawCoin(ctx, x + w - 250, y + 32, 16)
+    const amount = `${compact(u.total)} ${currency}`
     ctx.textAlign = 'right'
+    ctx.textBaseline = 'middle'
     ctx.fillStyle = GOLD
-    fit(ctx, `${compact(u.total)} ${currency}`, 200, 24)
-    ctx.fillText(`${compact(u.total)} ${currency}`, x + w - 24, y + 33)
+    fit(ctx, amount, 200, 24)
+    ctx.fillText(amount, x + w - 24, y + 33)
 
     y += rowH
   }
@@ -370,29 +401,27 @@ let handler = async (m, { conn, args }) => {
   }
 
   text += `\n> • Página *${page}* de *${totalPages}*`
+  const mentions = conn.parseMention(text)
 
   let image = null
   try {
-    const fallback = await fetchBuffer(DEFAULT_AVATAR).catch(() => null)
-    await Promise.all(rows.map(async r => {
-      try {
-        r.avatar = await fetchBuffer(await conn.profilePictureUrl(r.jid, 'image'))
-      } catch {
-        r.avatar = fallback
-      }
-    }))
-    image = await buildBoard(rows, startIndex, page, totalPages, 'Coins')
+    image = await withTimeout((async () => {
+      await Promise.all(rows.map(async r => { r.avatar = await getAvatar(conn, r.jid) }))
+      return await buildBoard(rows, startIndex, page, totalPages, 'Coins')
+    })(), 25000)
   } catch (e) {
     console.error('Baltop card error:', e)
   }
 
-  if (!image) return conn.reply(m.chat, text.trim(), m, { mentions: conn.parseMention(text) })
+  if (image) {
+    try {
+      return await conn.sendMessage(m.chat, { image, caption: text.trim(), mentions }, { quoted: m })
+    } catch (e) {
+      console.error('Baltop send error:', e)
+    }
+  }
 
-  await conn.sendMessage(m.chat, {
-    image,
-    caption: text.trim(),
-    mentions: conn.parseMention(text)
-  }, { quoted: m })
+  return conn.reply(m.chat, text.trim(), m, { mentions })
 }
 
 handler.help = ['baltop']
