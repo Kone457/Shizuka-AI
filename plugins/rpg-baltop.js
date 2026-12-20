@@ -1,11 +1,24 @@
+import { normalizeUserJid } from '../lib/userdb.js'
 let handler = async (m, { conn, args }) => {
   if (!db.data.chats[m.chat].economy && m.isGroup) {
     return m.reply(`《✦》Los comandos de *Economía* están desactivados en este grupo.\n\nUn *administrador* puede activarlos con:\n» *.on economy*`)
   }
 
-  const users = [...new Map(Object.entries(global.db.data.users).map(([jid, data]) => [jid, { ...data, jid }])).values()]
+  const unique = new Map()
+  for (const [jid, data] of Object.entries(global.db.data.users || {})) {
+    if (!data || typeof data !== 'object') continue
+    const key = normalizeUserJid(jid)
+    const current = unique.get(key)
+    if (!current) unique.set(key, { ...data, jid: key })
+    else {
+      current.coin = Math.max(Number(current.coin) || 0, Number(data.coin) || 0)
+      current.bank = Math.max(Number(current.bank) || 0, Number(data.bank) || 0)
+      for (const [field, value] of Object.entries(data)) if (current[field] == null) current[field] = value
+    }
+  }
+  const users = [...unique.values()]
   const sorted = users.sort((a, b) => ((b.coin || 0) + (b.bank || 0)) - ((a.coin || 0) + (a.bank || 0)))
-  const totalPages = Math.ceil(sorted.length / 10)
+  const totalPages = Math.max(1, Math.ceil(sorted.length / 10))
   const page = Math.max(1, Math.min(parseInt(args[0]) || 1, totalPages))
   const startIndex = (page - 1) * 10
   const endIndex = startIndex + 10
