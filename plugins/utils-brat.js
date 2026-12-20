@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
-import { execFile } from 'child_process'
 import { promisify } from 'util'
+import { execFile } from 'child_process'
 import moment from 'moment-timezone'
 import { createCanvas } from '@napi-rs/canvas'
 import { sticker } from '../lib/sticker.js'
@@ -58,20 +58,18 @@ let handler = async (m, { conn, args }) => {
     const ctx = canvas.getContext('2d')
 
     const words = text.split(/\s+/)
-    const lines = []
-    let current = ''
-
+    let lines = []
     let fontSize = 76
 
     const wrap = size => {
-      ctx.font = `bold ${size}px Arial`
-      lines.length = 0
-      current = ''
+      ctx.font = `900 ${size}px Arial`
+      lines = []
+      let current = ''
 
       for (const word of words) {
         const test = current ? `${current} ${word}` : word
 
-        if (ctx.measureText(test).width > 440 && current) {
+        if (ctx.measureText(test).width > 460 && current) {
           lines.push(current)
           current = word
         } else {
@@ -82,11 +80,13 @@ let handler = async (m, { conn, args }) => {
       if (current) lines.push(current)
     }
 
-    do {
+    while (fontSize > 24) {
       wrap(fontSize)
-      if (lines.length * fontSize * 1.05 <= 420) break
+      if (lines.length * fontSize * 1.05 <= 450) break
       fontSize -= 2
-    } while (fontSize > 24)
+    }
+
+    wrap(fontSize)
 
     for (let i = 0; i < frames; i++) {
       ctx.fillStyle = '#8ACE00'
@@ -94,11 +94,10 @@ let handler = async (m, { conn, args }) => {
 
       ctx.save()
       ctx.translate(width / 2, height / 2)
-      ctx.rotate(Math.sin(i * 0.8) * 0.008)
-      ctx.scale(1 + Math.sin(i * 0.7) * 0.004, 1 + Math.cos(i * 0.6) * 0.004)
+      ctx.rotate(Math.sin(i * 0.8) * 0.005)
 
       ctx.fillStyle = '#000000'
-      ctx.font = `bold ${fontSize}px Arial`
+      ctx.font = `900 ${fontSize}px Arial`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
 
