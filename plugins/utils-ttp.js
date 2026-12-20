@@ -63,9 +63,9 @@ const handler = async (m, { conn, args }) => {
   }
 }
 
-handler.command = ['ttp']
+handler.command = ['ttp2']
 handler.tags = ['tools']
-handler.help = ['ttp']
+handler.help = ['ttp2']
 handler.group = true
 
 export default handler
