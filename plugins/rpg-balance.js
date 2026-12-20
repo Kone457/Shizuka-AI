@@ -3,7 +3,6 @@ import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
 import { getUser } from '../lib/userdb.js'
 import { getBotConfig } from '../lib/botconfig.js'
 
-const BG_URL = 'https://cloud.wisp.uno/files/ca3230173764.jpg'
 const DEFAULT_AVATAR = 'https://cloud.wisp.uno/files/0600797fd9d6.jpg'
 
 const fontCandidates = [
@@ -49,13 +48,6 @@ function fit(ctx, text, maxWidth, size) {
   return s
 }
 
-function cover(ctx, img, w, h) {
-  const ratio = Math.max(w / img.width, h / img.height)
-  const nw = img.width * ratio
-  const nh = img.height * ratio
-  ctx.drawImage(img, (w - nw) / 2, (h - nh) / 2, nw, nh)
-}
-
 function compact(n) {
   if (n >= 1e12) return (n / 1e12).toFixed(2).replace(/\.?0+$/, '') + 'T'
   if (n >= 1e9) return (n / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B'
@@ -64,118 +56,174 @@ function compact(n) {
   return n.toLocaleString()
 }
 
-function drawCoin(ctx, x, y, r) {
-  const g = ctx.createRadialGradient(x - r / 3, y - r / 3, r / 6, x, y, r)
-  g.addColorStop(0, '#FFF3B0')
-  g.addColorStop(0.6, '#FFD54A')
-  g.addColorStop(1, '#E08A00')
-  ctx.beginPath()
-  ctx.arc(x, y, r, 0, Math.PI * 2)
-  ctx.fillStyle = g
+function pill(ctx, x, y, color, label, value) {
+  ctx.font = `bold 16px ${FONT}`
+  const lw = ctx.measureText(label).width
+  const vw = ctx.measureText(value).width
+  const w = 44 + lw + 12 + vw + 20
+  rr(ctx, x, y, w, 40, 20)
+  ctx.fillStyle = 'rgba(255,255,255,0.07)'
   ctx.fill()
-  ctx.lineWidth = 3
-  ctx.strokeStyle = '#B86E00'
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = color
   ctx.stroke()
   ctx.beginPath()
-  ctx.arc(x, y, r * 0.68, 0, Math.PI * 2)
-  ctx.lineWidth = 2
-  ctx.strokeStyle = 'rgba(184,110,0,0.6)'
-  ctx.stroke()
-  ctx.fillStyle = '#9A5B00'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.font = `bold ${Math.round(r * 1.1)}px ${FONT}`
-  ctx.fillText('$', x, y + 2)
-}
-
-function statCard(ctx, x, y, w, h, label, value, c1, c2) {
-  ctx.save()
-  rr(ctx, x, y, w, h, 22)
-  ctx.fillStyle = 'rgba(255,255,255,0.08)'
+  ctx.arc(x + 22, y + 20, 6, 0, Math.PI * 2)
+  ctx.fillStyle = color
   ctx.fill()
-  ctx.lineWidth = 2
-  const b = ctx.createLinearGradient(x, y, x + w, y + h)
-  b.addColorStop(0, c1)
-  b.addColorStop(1, c2)
-  ctx.strokeStyle = b
-  ctx.stroke()
-  ctx.restore()
-
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
-  ctx.font = `bold 18px ${FONT}`
-  ctx.fillStyle = c1
-  ctx.fillText(label, x + 24, y + 38)
-
+  ctx.fillStyle = color
+  ctx.fillText(label, x + 38, y + 26)
   ctx.fillStyle = '#FFFFFF'
-  fit(ctx, value, w - 48, 40)
-  ctx.fillText(value, x + 24, y + 90)
+  ctx.fillText(value, x + 38 + lw + 12, y + 26)
+  return w
 }
 
-async function buildCard({ name, avatar, coin, bank, total, currency }) {
+async function buildCard({ name, avatar, coin, bank, total, currency, number }) {
   const W = 1000
   const H = 520
   const canvas = createCanvas(W, H)
   const ctx = canvas.getContext('2d')
 
-  ctx.fillStyle = '#0b0f1a'
+  ctx.fillStyle = '#07090f'
   ctx.fillRect(0, 0, W, H)
 
-  try {
-    const bg = await loadImage(await fetchBuffer(BG_URL))
-    ctx.save()
-    ctx.filter = 'blur(6px)'
-    cover(ctx, bg, W, H)
-    ctx.restore()
-  } catch {}
-
-  const overlay = ctx.createLinearGradient(0, 0, W, H)
-  overlay.addColorStop(0, 'rgba(8,12,28,0.90)')
-  overlay.addColorStop(1, 'rgba(10,40,30,0.82)')
-  ctx.fillStyle = overlay
-  ctx.fillRect(0, 0, W, H)
-
-  for (let i = 0; i < 40; i++) {
-    const x = Math.random() * W
-    const y = Math.random() * H
-    ctx.beginPath()
-    ctx.arc(x, y, Math.random() * 2 + 0.5, 0, Math.PI * 2)
-    ctx.fillStyle = `rgba(255,220,120,${Math.random() * 0.45 + 0.1})`
-    ctx.fill()
+  const blob = (x, y, r, c) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+    g.addColorStop(0, c)
+    g.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, W, H)
   }
+  blob(120, 90, 380, 'rgba(124,58,237,0.38)')
+  blob(900, 470, 380, 'rgba(16,185,129,0.30)')
+  blob(880, 40, 300, 'rgba(255,190,40,0.20)')
 
-  for (let i = 0; i < 9; i++) {
-    ctx.save()
-    ctx.globalAlpha = 0.07
-    drawCoin(ctx, 60 + Math.random() * (W - 120), 40 + Math.random() * (H - 80), 18 + Math.random() * 26)
-    ctx.restore()
-  }
+  const cx = 40
+  const cy = 40
+  const cw = 920
+  const ch = 440
 
   ctx.save()
-  rr(ctx, 24, 24, W - 48, H - 48, 30)
-  ctx.fillStyle = 'rgba(255,255,255,0.05)'
+  ctx.shadowColor = 'rgba(0,0,0,0.75)'
+  ctx.shadowBlur = 45
+  ctx.shadowOffsetY = 22
+  rr(ctx, cx, cy, cw, ch, 36)
+  ctx.fillStyle = '#12151f'
   ctx.fill()
-  ctx.lineWidth = 2
-  const border = ctx.createLinearGradient(0, 0, W, 0)
-  border.addColorStop(0, '#25D366')
-  border.addColorStop(0.5, '#FFD54A')
-  border.addColorStop(1, '#25D366')
-  ctx.strokeStyle = border
-  ctx.stroke()
   ctx.restore()
 
-  const ax = 120
-  const ay = 118
-  const ar = 62
+  ctx.save()
+  rr(ctx, cx, cy, cw, ch, 36)
+  ctx.clip()
 
-  const glow = ctx.createRadialGradient(ax, ay, ar - 8, ax, ay, ar + 30)
-  glow.addColorStop(0, 'rgba(255,213,74,0.8)')
+  const base = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch)
+  base.addColorStop(0, '#222738')
+  base.addColorStop(0.55, '#10131c')
+  base.addColorStop(1, '#171b29')
+  ctx.fillStyle = base
+  ctx.fillRect(cx, cy, cw, ch)
+
+  for (let k = 0; k < 26; k++) {
+    ctx.beginPath()
+    for (let x = cx; x <= cx + cw; x += 6) {
+      const y = cy + 40 + k * 17 + Math.sin(x * 0.012 + k * 0.45) * 22
+      if (x === cx) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.lineWidth = 1
+    ctx.strokeStyle = 'rgba(255,255,255,0.035)'
+    ctx.stroke()
+  }
+
+  const holo = ctx.createLinearGradient(cx, cy + ch, cx + cw, cy)
+  holo.addColorStop(0, 'rgba(255,0,150,0)')
+  holo.addColorStop(0.3, 'rgba(255,0,150,0.10)')
+  holo.addColorStop(0.5, 'rgba(0,210,255,0.12)')
+  holo.addColorStop(0.7, 'rgba(255,225,0,0.10)')
+  holo.addColorStop(1, 'rgba(255,225,0,0)')
+  ctx.fillStyle = holo
+  ctx.fillRect(cx, cy, cw, ch)
+
+  const sheen = ctx.createLinearGradient(cx, cy, cx, cy + ch * 0.5)
+  sheen.addColorStop(0, 'rgba(255,255,255,0.10)')
+  sheen.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = sheen
+  ctx.fillRect(cx, cy, cw, ch * 0.5)
+
+  for (let i = 0; i < 40; i++) {
+    ctx.beginPath()
+    ctx.arc(cx + Math.random() * cw, cy + Math.random() * ch, Math.random() * 1.6 + 0.3, 0, Math.PI * 2)
+    ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.25 + 0.05})`
+    ctx.fill()
+  }
+  ctx.restore()
+
+  rr(ctx, cx, cy, cw, ch, 36)
+  ctx.lineWidth = 2
+  const bd = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch)
+  bd.addColorStop(0, 'rgba(255,255,255,0.55)')
+  bd.addColorStop(0.5, 'rgba(255,213,74,0.35)')
+  bd.addColorStop(1, 'rgba(255,255,255,0.15)')
+  ctx.strokeStyle = bd
+  ctx.stroke()
+
+  const chipX = 84
+  const chipY = 90
+  rr(ctx, chipX, chipY, 82, 60, 12)
+  const chipG = ctx.createLinearGradient(chipX, chipY, chipX + 82, chipY + 60)
+  chipG.addColorStop(0, '#FFE9A0')
+  chipG.addColorStop(0.5, '#D9A441')
+  chipG.addColorStop(1, '#F6D57A')
+  ctx.fillStyle = chipG
+  ctx.fill()
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = 'rgba(90,55,0,0.7)'
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(chipX, chipY + 20)
+  ctx.lineTo(chipX + 82, chipY + 20)
+  ctx.moveTo(chipX, chipY + 40)
+  ctx.lineTo(chipX + 82, chipY + 40)
+  ctx.moveTo(chipX + 30, chipY)
+  ctx.lineTo(chipX + 30, chipY + 60)
+  ctx.moveTo(chipX + 52, chipY)
+  ctx.lineTo(chipX + 52, chipY + 60)
+  ctx.strokeStyle = 'rgba(90,55,0,0.45)'
+  ctx.stroke()
+
+  for (let i = 1; i <= 4; i++) {
+    ctx.beginPath()
+    ctx.arc(196, 120, 10 + i * 9, -0.85, 0.85)
+    ctx.lineWidth = 3
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = `rgba(255,255,255,${0.85 - i * 0.15})`
+    ctx.stroke()
+  }
+
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'alphabetic'
+  ctx.font = `bold 15px ${FONT}`
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'
+  ctx.fillText('P R E M I U M   W A L L E T', 770, 112)
+  ctx.font = `bold 26px ${FONT}`
+  const tg = ctx.createLinearGradient(560, 0, 770, 0)
+  tg.addColorStop(0, '#FFE27A')
+  tg.addColorStop(1, '#FF9F1C')
+  ctx.fillStyle = tg
+  ctx.fillText(String(currency).toUpperCase(), 770, 146)
+
+  const ax = 860
+  const ay = 120
+  const ar = 48
+  const glow = ctx.createRadialGradient(ax, ay, ar - 6, ax, ay, ar + 26)
+  glow.addColorStop(0, 'rgba(255,213,74,0.7)')
   glow.addColorStop(1, 'rgba(255,213,74,0)')
   ctx.beginPath()
-  ctx.arc(ax, ay, ar + 30, 0, Math.PI * 2)
+  ctx.arc(ax, ay, ar + 26, 0, Math.PI * 2)
   ctx.fillStyle = glow
   ctx.fill()
-
   ctx.save()
   ctx.beginPath()
   ctx.arc(ax, ay, ar, 0, Math.PI * 2)
@@ -187,80 +235,71 @@ async function buildCard({ name, avatar, coin, bank, total, currency }) {
     ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2)
   }
   ctx.restore()
-
   ctx.beginPath()
   ctx.arc(ax, ay, ar, 0, Math.PI * 2)
-  ctx.lineWidth = 5
+  ctx.lineWidth = 4
   ctx.strokeStyle = '#FFD54A'
   ctx.stroke()
 
-  const tx = 215
   ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
-  ctx.font = `bold 18px ${FONT}`
-  ctx.fillStyle = '#25D366'
-  ctx.fillText('B A L A N C E   E C O N O M I C O', tx, 92)
-
-  ctx.shadowColor = 'rgba(0,0,0,0.6)'
-  ctx.shadowBlur = 8
-  ctx.fillStyle = '#FFFFFF'
-  fit(ctx, name, W - tx - 90, 42)
-  ctx.fillText(name, tx, 142)
+  ctx.shadowColor = 'rgba(0,0,0,0.8)'
+  ctx.shadowBlur = 4
+  ctx.shadowOffsetY = 2
+  ctx.font = `bold 38px ${FONT}`
+  ctx.fillStyle = 'rgba(235,240,255,0.92)'
+  ctx.fillText(`••••  ••••  ••••  ${number}`, 84, 228)
   ctx.shadowBlur = 0
+  ctx.shadowOffsetY = 0
 
-  const cw = 428
-  const ch = 120
-  statCard(ctx, 52, 215, cw, ch, 'CARTERA', `${compact(coin)} ${currency}`, '#25D366', '#7CFFB2')
-  statCard(ctx, 52 + cw + 40, 215, cw, ch, 'BANCO', `${compact(bank)} ${currency}`, '#4FC3F7', '#A5E4FF')
+  ctx.font = `bold 15px ${FONT}`
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'
+  ctx.fillText('S A L D O   T O T A L', 84, 285)
 
-  const ty = 365
-  const th = 100
-  ctx.save()
-  rr(ctx, 52, ty, W - 104, th, 24)
-  const tg = ctx.createLinearGradient(52, ty, W - 52, ty + th)
-  tg.addColorStop(0, 'rgba(255,213,74,0.25)')
-  tg.addColorStop(1, 'rgba(255,159,28,0.18)')
-  ctx.fillStyle = tg
-  ctx.fill()
-  ctx.lineWidth = 2.5
-  ctx.strokeStyle = '#FFD54A'
-  ctx.stroke()
-  ctx.restore()
+  const totalText = `${total.toLocaleString()} ${currency}`
+  fit(ctx, totalText, 520, 54)
+  const vg = ctx.createLinearGradient(84, 0, 600, 0)
+  vg.addColorStop(0, '#FFFFFF')
+  vg.addColorStop(1, '#FFE27A')
+  ctx.fillStyle = vg
+  ctx.fillText(totalText, 84, 345)
 
-  drawCoin(ctx, 112, ty + th / 2, 30)
+  const w1 = pill(ctx, 84, 372, '#34D399', 'CARTERA', compact(coin))
+  pill(ctx, 84 + w1 + 14, 372, '#38BDF8', 'BANCO', compact(bank))
 
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
-  ctx.font = `bold 18px ${FONT}`
-  ctx.fillStyle = '#FFD54A'
-  ctx.fillText('PATRIMONIO TOTAL', 165, ty + 38)
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'
+  fit(ctx, name.toUpperCase(), 480, 24)
+  ctx.fillText(name.toUpperCase(), 84, 456)
 
-  ctx.fillStyle = '#FFFFFF'
-  const totalText = `${total.toLocaleString()} ${currency}`
-  fit(ctx, totalText, W - 165 - 90, 40)
-  ctx.fillText(totalText, 165, ty + 80)
-
+  const dx = 810
+  const dy = 335
+  const dr = 78
+  const dt = 20
   const pct = total > 0 ? bank / total : 0
-  const px = W - 52 - 210
-  ctx.textAlign = 'right'
-  ctx.font = `bold 15px ${FONT}`
-  ctx.fillStyle = 'rgba(255,255,255,0.75)'
-  ctx.fillText(`${Math.round(pct * 100)}% protegido en banco`, W - 76, ty + 36)
 
-  rr(ctx, px, ty + 52, 186, 14, 7)
-  ctx.fillStyle = 'rgba(255,255,255,0.15)'
-  ctx.fill()
+  ctx.lineWidth = dt
+  ctx.lineCap = 'butt'
+  ctx.beginPath()
+  ctx.arc(dx, dy, dr, 0, Math.PI * 2)
+  ctx.strokeStyle = total > 0 ? '#34D399' : 'rgba(255,255,255,0.12)'
+  ctx.stroke()
+
   if (pct > 0) {
-    ctx.save()
-    rr(ctx, px, ty + 52, 186, 14, 7)
-    ctx.clip()
-    const pg = ctx.createLinearGradient(px, 0, px + 186, 0)
-    pg.addColorStop(0, '#4FC3F7')
-    pg.addColorStop(1, '#25D366')
-    ctx.fillStyle = pg
-    ctx.fillRect(px, ty + 52, Math.max(14, 186 * pct), 14)
-    ctx.restore()
+    ctx.beginPath()
+    ctx.arc(dx, dy, dr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct)
+    ctx.strokeStyle = '#38BDF8'
+    ctx.stroke()
   }
+
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#FFFFFF'
+  ctx.font = `bold 34px ${FONT}`
+  ctx.fillText(`${Math.round(pct * 100)}%`, dx, dy - 6)
+  ctx.font = `bold 13px ${FONT}`
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'
+  ctx.fillText('EN BANCO', dx, dy + 22)
 
   return canvas.encode('png')
 }
@@ -297,7 +336,9 @@ let handler = async (m, { conn, usedPrefix }) => {
     } catch {
       avatar = await fetchBuffer(DEFAULT_AVATAR).catch(() => null)
     }
-    image = await buildCard({ name, avatar, coin, bank, total, currency })
+    const digits = who.replace(/[^0-9]/g, '')
+    const number = digits.slice(-4).padStart(4, '0')
+    image = await buildCard({ name, avatar, coin, bank, total, currency, number })
   } catch (e) {
     console.error('Balance card error:', e)
   }
