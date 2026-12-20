@@ -1,29 +1,30 @@
 import fs from 'fs'
-import axios from 'axios'
+import path from 'path'
+import { execFile } from 'child_process'
+import { promisify } from 'util'
 import moment from 'moment-timezone'
+import { createCanvas } from '@napi-rs/canvas'
 import { sticker } from '../lib/sticker.js'
 import { getBotConfig } from '../lib/botconfig.js'
 
+const exec = promisify(execFile)
+
 let handler = async (m, { conn, args }) => {
-  let stiker = false
   const hora = moment.tz('America/Havana').locale('es').format('hh:mm A')
   const fecha = moment.tz('America/Havana').locale('es').format('dddd, DD [de] MMMM [de] YYYY')
   const wm = `Bot: ${getBotConfig(conn, 'packname')}\nUsuario: ${m.pushName || 'Usuario'}\nHora: ${hora}\nFecha: ${fecha}\nDueño: ${global.author}\n${global.dev}`
 
   let thumb = null
+
   try {
     const ppUrl = await conn.profilePictureUrl(m.sender, 'image')
-    if (ppUrl) {
-      const res = await axios.get(ppUrl, { responseType: 'arraybuffer' })
-      thumb = Buffer.from(res.data, 'binary')
-    }
+    const res = await fetch(ppUrl)
+    if (res.ok) thumb = Buffer.from(await res.arrayBuffer())
   } catch {
     try {
-      const res = await axios.get('https://files.evogb.win/UTpc8M.jpg', { responseType: 'arraybuffer' })
-      thumb = Buffer.from(res.data, 'binary')
-    } catch {
-      thumb = null
-    }
+      const res = await fetch('https://files.evogb.win/UTpc8M.jpg')
+      if (res.ok) thumb = Buffer.from(await res.arrayBuffer())
+    } catch {}
   }
 
   const fkontak = {
@@ -31,39 +32,126 @@ let handler = async (m, { conn, args }) => {
     message: {
       contactMessage: {
         displayName: m.pushName || 'Usuario',
-        vcard: `BEGIN:VCARD\nVERSION:3.0\nN:;${m.pushName};;;\nFN:${m.pushName}\nitem1.TEL;waid=${m.sender.replace(/[^0-9]/g,'')}:${m.sender}\nitem1.X-ABLabel:Cel\nEND:VCARD`,
+        vcard: `BEGIN:VCARD\nVERSION:3.0\nN:;${m.pushName || 'Usuario'};;;\nFN:${m.pushName || 'Usuario'}\nitem1.TEL;waid=${m.sender.replace(/[^0-9]/g, '')}:${m.sender}\nitem1.X-ABLabel:Cel\nEND:VCARD`,
         jpegThumbnail: thumb || fs.readFileSync('./src/logo.jpg')
       }
     }
   }
 
+  if (!args[0]) {
+    return conn.reply(m.chat, "《✧》 Ingresa el texto para el vídeo.", m, { quoted: fkontak })
+  }
+
+  let tempDir
+
   try {
-    if (!args[0]) {
-      return conn.reply(m.chat, "《✧》 Ingresa el texto para el vídeo.", m, { quoted: fkontak })
+    const text = args.join(' ').trim()
+    const baseDir = global.tmpDir || './tmp'
+
+    await fs.promises.mkdir(baseDir, { recursive: true })
+    tempDir = await fs.promises.mkdtemp(path.join(baseDir, 'brat-'))
+
+    const width = 512
+    const height = 512
+    const frames = 24
+    const canvas = createCanvas(width, height)
+    const ctx = canvas.getContext('2d')
+
+    const words = text.split(/\s+/)
+    const lines = []
+    let current = ''
+
+    let fontSize = 76
+
+    const wrap = size => {
+      ctx.font = `bold ${size}px Arial`
+      lines.length = 0
+      current = ''
+
+      for (const word of words) {
+        const test = current ? `${current} ${word}` : word
+
+        if (ctx.measureText(test).width > 440 && current) {
+          lines.push(current)
+          current = word
+        } else {
+          current = test
+        }
+      }
+
+      if (current) lines.push(current)
     }
 
-    const apiUrl = `${global.api.url2}/canvas/bratvideo?text=${encodeURIComponent(args.join(" "))}`
-    const res = await axios.get(apiUrl, { responseType: 'arraybuffer' })
-    const buffer = Buffer.from(res.data, 'binary')
+    do {
+      wrap(fontSize)
+      if (lines.length * fontSize * 1.05 <= 420) break
+      fontSize -= 2
+    } while (fontSize > 24)
 
-    try {
-      stiker = await sticker(buffer, false, '', wm)
-    } catch (e) {
-      console.error(e)
+    for (let i = 0; i < frames; i++) {
+      ctx.fillStyle = '#8ACE00'
+      ctx.fillRect(0, 0, width, height)
+
+      ctx.save()
+      ctx.translate(width / 2, height / 2)
+      ctx.rotate(Math.sin(i * 0.8) * 0.008)
+      ctx.scale(1 + Math.sin(i * 0.7) * 0.004, 1 + Math.cos(i * 0.6) * 0.004)
+
+      ctx.fillStyle = '#000000'
+      ctx.font = `bold ${fontSize}px Arial`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+
+      const lineHeight = fontSize * 1.05
+      const startY = -((lines.length - 1) * lineHeight) / 2
+
+      lines.forEach((line, index) => {
+        ctx.fillText(line, 0, startY + index * lineHeight, 460)
+      })
+
+      ctx.restore()
+
+      await fs.promises.writeFile(
+        path.join(tempDir, `frame-${String(i).padStart(3, '0')}.png`),
+        canvas.toBuffer('image/png')
+      )
     }
 
-    if (stiker) {
-      await conn.sendMessage(m.chat, {
-        sticker: stiker,
-        forwardingScore: 0,
-        isForwarded: false
-      }, { quoted: fkontak })
-    } else {
+    const output = path.join(tempDir, 'brat.webp')
+
+    await exec('ffmpeg', [
+      '-y',
+      '-framerate', '12',
+      '-i', path.join(tempDir, 'frame-%03d.png'),
+      '-vf', 'scale=512:512:flags=lanczos,fps=12',
+      '-loop', '0',
+      '-c:v', 'libwebp',
+      '-quality', '75',
+      '-preset', 'default',
+      '-an',
+      output
+    ])
+
+    const buffer = await fs.promises.readFile(output)
+    const stiker = await sticker(buffer, false, '', wm)
+
+    if (!stiker) {
       return conn.reply(m.chat, '《✧》 No se pudo convertir el vídeo en sticker.', m, { quoted: fkontak })
     }
+
+    await conn.sendMessage(m.chat, {
+      sticker: stiker,
+      forwardingScore: 0,
+      isForwarded: false
+    }, { quoted: fkontak })
+
   } catch (e) {
     console.error(e)
     return conn.reply(m.chat, '《✧》 Error al generar el vídeo.', m, { quoted: fkontak })
+  } finally {
+    if (tempDir) {
+      await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {})
+    }
   }
 }
 
