@@ -12,10 +12,13 @@ let handler = async (m, { conn, usedPrefix, command, args }) => {
   let user = getUser(global.db.data.users, m.sender)
   let receptor = getUser(global.db.data.users, target)
   if (!receptor) return m.reply("✿ El usuario no está registrado en la base de datos.")
+  if (user === receptor) return m.reply("✿ No puedes donarte Coins a ti mismo.")
+  user.coin = Math.max(0, Number(user.coin) || 0)
+  receptor.coin = Math.max(0, Number(receptor.coin) || 0)
   if (user.coin < cantidad) return m.reply("✿ No tienes suficientes Coins para donar esa cantidad.")
   user.coin -= cantidad
   receptor.coin += cantidad
-  conn.reply(m.chat, `✿ Has donado *${cantidad.toLocaleString()} Coins* a @${target.split("@")[0]}`, m, { mentions: [target] })
+  await conn.reply(m.chat, `✿ Has donado *${cantidad.toLocaleString()} Coins* a @${target.split("@")[0]}`, m, { mentions: [target] })
 }
 
 handler.help = ['donar']
