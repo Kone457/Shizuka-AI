@@ -3,7 +3,7 @@ import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
 import { getUser } from '../lib/userdb.js'
 import { getBotConfig } from '../lib/botconfig.js'
 
-const BG_URL = 'https://files.evogb.win/ChAkmb.jpg'
+const BG_URL = 'https://cloud.wisp.uno/files/ca3230173764.jpg'
 const DEFAULT_AVATAR = 'https://project-sxl.vercel.app/files/0b1ac71e42ed.jpg'
 
 const fontCandidates = [
