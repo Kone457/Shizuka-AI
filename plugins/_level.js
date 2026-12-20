@@ -3,7 +3,7 @@ import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
 import { canLevelUp, xpRange } from '../lib/levelling.js';
 
 const BG_URL = 'https://files.evogb.win/ChAkmb.jpg';
-const DEFAULT_AVATAR = 'https://project-sxl.vercel.app/files/0b1ac71e42ed.jpg';
+const DEFAULT_AVATAR = 'https://cloud.wisp.uno/files/0600797fd9d6.jpg';
 
 const fontCandidates = [
     './node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf',
