@@ -30,7 +30,7 @@ const CATEGORY_META = {
 }
 
 const CHANNEL_URL = 'https://whatsapp.com/channel/0029Vb7h1qC65yDEhghegc2O'
-const DEFAULT_AVATAR = 'https://project-sxl.vercel.app/files/0b1ac71e42ed.jpg'
+const DEFAULT_AVATAR = 'https://cloud.wisp.uno/files/0600797fd9d6.jpg'
 
 let cachedBannerBuffer = null
 let cachedBannerUrl = null
