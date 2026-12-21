@@ -1,5 +1,7 @@
 import axios from 'axios'
 
+const LIMITE_MB = 50
+
 let handler = async (m, { conn, text, usedPrefix, command }) => {
   if (!text || !/(facebook\.com|fb\.watch|fb\.gg)/.test(text)) {
     return await conn.sendMessage(
@@ -68,15 +70,36 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
     const thumbnail =
       result?.thumbnail || result?.thumb || result?.result?.thumbnail || null
 
-    await conn.sendMessage(
-      m.chat,
-      {
-        video: { url: dlUrl },
-        caption: `*✿ Aquí tienes...*\n\n📌 ${title || 'Video de Facebook'}${duration ? `\n⏱️ Duración: ${duration}s` : ''}`,
-        ...(thumbnail ? { jpegThumbnail: undefined, thumbnail: undefined } : {})
-      },
-      { quoted: m }
-    );
+    const caption = `*✿ Aquí tienes...*\n\n📌 ${title || 'Video de Facebook'}${duration ? `\n⏱️ Duración: ${duration}s` : ''}`
+
+    let sizeMB = 0
+    try {
+      const head = await axios.head(dlUrl, { timeout: 15000 })
+      sizeMB = Number(head.headers['content-length'] || 0) / (1024 * 1024)
+    } catch {}
+
+    if (sizeMB > LIMITE_MB) {
+      await conn.sendMessage(
+        m.chat,
+        {
+          document: { url: dlUrl },
+          mimetype: 'video/mp4',
+          fileName: `${(title || 'facebook').replace(/[^\w\s-]/gi, '').trim() || 'facebook'}.mp4`,
+          caption
+        },
+        { quoted: m }
+      );
+    } else {
+      await conn.sendMessage(
+        m.chat,
+        {
+          video: { url: dlUrl },
+          caption,
+          ...(thumbnail ? { jpegThumbnail: undefined, thumbnail: undefined } : {})
+        },
+        { quoted: m }
+      );
+    }
 
     await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 
