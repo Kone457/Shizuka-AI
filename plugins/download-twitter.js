@@ -1,5 +1,7 @@
 import fetch from 'node-fetch';
 
+const LIMITE_MB = 50;
+
 const handler = async (m, { args, conn }) => {
   if (!args[0]) {
     return conn.sendMessage(
@@ -24,13 +26,32 @@ const handler = async (m, { args, conn }) => {
 
     const videoUrl = json.result.HD || json.result.SD;
 
-    await conn.sendFile(
-      m.chat,
-      videoUrl,
-      'twitter.mp4',
-      '✿ Aquí tienes.',
-      m
-    );
+    let sizeMB = 0;
+    try {
+      const head = await fetch(videoUrl, { method: 'HEAD' });
+      sizeMB = Number(head.headers.get('content-length') || 0) / (1024 * 1024);
+    } catch {}
+
+    if (sizeMB > LIMITE_MB) {
+      await conn.sendMessage(
+        m.chat,
+        {
+          document: { url: videoUrl },
+          mimetype: 'video/mp4',
+          fileName: 'twitter.mp4',
+          caption: `✿ Aquí tienes (${sizeMB.toFixed(1)} MB, enviado como archivo).`
+        },
+        { quoted: m }
+      );
+    } else {
+      await conn.sendFile(
+        m.chat,
+        videoUrl,
+        'twitter.mp4',
+        '✿ Aquí tienes.',
+        m
+      );
+    }
 
     await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } });
 
