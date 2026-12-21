@@ -10,7 +10,7 @@ function formatearBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
   const unidades = ['B', 'KB', 'MB', 'GB', 'TB']
   const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), unidades.length - 1)
-  return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 2)} ${unidades[i]}`
+  return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${unidades[i]}`
 }
 
 function formatearDuracion(segundos) {
@@ -36,9 +36,7 @@ async function obtenerRamContenedor() {
   if (maxV2 && maxV2 !== 'max' && curV2) {
     const limite = Number(maxV2)
     const usado = Number(curV2)
-    if (limite > 0 && limite < os.totalmem() * 4) {
-      return { usado, limite, fuente: 'cgroup v2' }
-    }
+    if (limite > 0 && limite < os.totalmem() * 4) return { usado, limite }
   }
 
   const maxV1 = await leerArchivoSeguro('/sys/fs/cgroup/memory/memory.limit_in_bytes')
@@ -46,14 +44,11 @@ async function obtenerRamContenedor() {
   if (maxV1 && curV1) {
     const limite = Number(maxV1)
     const usado = Number(curV1)
-    if (limite > 0 && limite < os.totalmem() * 4) {
-      return { usado, limite, fuente: 'cgroup v1' }
-    }
+    if (limite > 0 && limite < os.totalmem() * 4) return { usado, limite }
   }
 
   const limite = os.totalmem()
-  const usado = limite - os.freemem()
-  return { usado, limite, fuente: 'host' }
+  return { usado: limite - os.freemem(), limite }
 }
 
 async function obtenerLimiteCpuContenedor() {
@@ -61,30 +56,28 @@ async function obtenerLimiteCpuContenedor() {
   if (cpuMax) {
     const [quota, period] = cpuMax.split(/\s+/)
     if (quota && quota !== 'max' && Number(quota) > 0 && Number(period) > 0) {
-      return { cores: Number(quota) / Number(period), fuente: 'cgroup v2' }
+      return Number(quota) / Number(period)
     }
   }
 
   const quotaV1 = await leerArchivoSeguro('/sys/fs/cgroup/cpu/cpu.cfs_quota_us')
   const periodV1 = await leerArchivoSeguro('/sys/fs/cgroup/cpu/cpu.cfs_period_us')
   if (quotaV1 && periodV1 && Number(quotaV1) > 0 && Number(periodV1) > 0) {
-    return { cores: Number(quotaV1) / Number(periodV1), fuente: 'cgroup v1' }
+    return Number(quotaV1) / Number(periodV1)
   }
 
-  return { cores: os.cpus().length, fuente: 'host' }
+  return os.cpus().length
 }
 
 async function leerCpuUsecContenedor() {
   const statV2 = await leerArchivoSeguro('/sys/fs/cgroup/cpu.stat')
   if (statV2) {
     const match = statV2.match(/^usage_usec\s+(\d+)/m)
-    if (match) return { usec: Number(match[1]), fuente: 'cgroup v2' }
+    if (match) return Number(match[1])
   }
 
   const acctV1 = await leerArchivoSeguro('/sys/fs/cgroup/cpuacct/cpuacct.usage')
-  if (acctV1 && Number(acctV1) > 0) {
-    return { usec: Number(acctV1) / 1000, fuente: 'cgroup v1' }
-  }
+  if (acctV1 && Number(acctV1) > 0) return Number(acctV1) / 1000
 
   return null
 }
@@ -93,43 +86,32 @@ function esperar(ms) {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
-async function medirCpuPorcentaje(muestraMs = 300) {
-  const limite = await obtenerLimiteCpuContenedor()
+async function medirCpu(muestraMs = 500) {
+  const coresLimite = await obtenerLimiteCpuContenedor()
   const cgroupStart = await leerCpuUsecContenedor()
   const procStart = process.cpuUsage()
   const tStart = performance.now()
 
   await esperar(muestraMs)
 
-  const elapsedMs = Math.max(performance.now() - tStart, 1)
-  const elapsedUs = elapsedMs * 1000
-  const procDelta = process.cpuUsage(procStart)
-  const procTotalUs = procDelta.user + procDelta.system
+  const elapsedUs = Math.max(performance.now() - tStart, 1) * 1000
+  const limitePct = coresLimite * 100
 
-  const procPctHost = (procTotalUs / (elapsedUs * Math.max(os.cpus().length, 1))) * 100
-  const procPctCuota = (procTotalUs / (elapsedUs * Math.max(limite.cores, 0.1))) * 100
-
-  let cgroupPctCuota = null
-  if (cgroupStart) {
+  if (cgroupStart !== null) {
     const cgroupEnd = await leerCpuUsecContenedor()
-    if (cgroupEnd) {
-      const deltaUs = Math.max(cgroupEnd.usec - cgroupStart.usec, 0)
-      cgroupPctCuota = (deltaUs / (elapsedUs * Math.max(limite.cores, 0.1))) * 100
+    if (cgroupEnd !== null) {
+      const deltaUs = Math.max(cgroupEnd - cgroupStart, 0)
+      return { usadoPct: (deltaUs / elapsedUs) * 100, limitePct }
     }
   }
 
-  return {
-    limite,
-    procPctHost,
-    procPctCuota,
-    cgroupPctCuota
-  }
+  const procDelta = process.cpuUsage(procStart)
+  const procUs = procDelta.user + procDelta.system
+  return { usadoPct: (procUs / elapsedUs) * 100, limitePct }
 }
 
 async function obtenerDisco(ruta = process.cwd()) {
-  const cuotaGb = Number(process.env.CONTAINER_DISK_GB || 5)
-  const limite = cuotaGb * 1024 ** 3
-
+  const limite = Number(process.env.CONTAINER_DISK_GB || 5) * 1024 ** 3
   try {
     const { stdout } = await execAsync(`du -sb "${ruta}" 2>/dev/null || du -sk "${ruta}"`)
     const partes = stdout.trim().split(/\s+/)
@@ -142,8 +124,8 @@ async function obtenerDisco(ruta = process.cwd()) {
   }
 }
 
-function obtenerEstado(ramPct, discoPct, cpuPct) {
-  const maxPct = Math.max(ramPct || 0, discoPct || 0, cpuPct || 0)
+function obtenerEstado(ramPct, discoPct, cpuCuotaPct) {
+  const maxPct = Math.max(ramPct || 0, discoPct || 0, cpuCuotaPct || 0)
   if (maxPct >= 90) return '🔴 Crítico'
   if (maxPct >= 70) return '🟡 Moderado'
   return '🟢 Óptimo'
@@ -153,34 +135,27 @@ let handler = async (m, { conn }) => {
   const [ram, disco, cpu] = await Promise.all([
     obtenerRamContenedor(),
     obtenerDisco(),
-    medirCpuPorcentaje(300)
+    medirCpu(500)
   ])
 
   const proceso = process.memoryUsage()
   const ramPct = ram.limite ? (ram.usado / ram.limite) * 100 : 0
-  const heapPct = proceso.heapTotal ? (proceso.heapUsed / proceso.heapTotal) * 100 : 0
   const discoPct = disco?.limite ? (disco.usado / disco.limite) * 100 : null
-  const cpuEfectiva = cpu.cgroupPctCuota ?? cpu.procPctCuota
-  const estado = obtenerEstado(ramPct, discoPct, cpuEfectiva)
-  const loadAvg = os.loadavg().map(n => n.toFixed(2)).join(', ')
+  const cpuCuotaPct = cpu.limitePct ? (cpu.usadoPct / cpu.limitePct) * 100 : 0
+  const estado = obtenerEstado(ramPct, discoPct, cpuCuotaPct)
 
   const lineas = [
-    `📊 *Estado del contenedor*`,
-    `> *Estado:* ${estado}`,
+    `📊 *Estado*`,
+    `> ${estado}`,
     ``,
-    `• *RAM (${ram.fuente}):* ${formatearBytes(ram.usado)} / ${formatearBytes(ram.limite)} (${ramPct.toFixed(1)}%)`,
-    `• *Node RSS / Heap:* ${formatearBytes(proceso.rss)} / ${formatearBytes(proceso.heapUsed)} (${heapPct.toFixed(1)}%)`,
-    `• *CPU (${cpu.cgroupPctCuota !== null ? 'cgroup' : 'proc'} / ${cpu.limite.cores.toFixed(1)} vCPU):* ${cpuEfectiva.toFixed(1)}% (host proc: ${cpu.procPctHost.toFixed(1)}%)`,
-    `• *Host Load (${os.cpus().length} cores):* ${loadAvg}`,
-    `• *Uptime bot:* ${formatearDuracion(process.uptime())}`
+    `Ram: ${formatearBytes(ram.usado)} / ${formatearBytes(ram.limite)}`,
+    `Cpu: ${cpu.usadoPct.toFixed(0)} % / ${cpu.limitePct.toFixed(0)} %`,
+    `Node: ${formatearBytes(proceso.rss)} / ${formatearBytes(proceso.heapTotal)}`,
+    `Uptime: ${formatearDuracion(process.uptime())}`
   ]
 
   if (disco) {
-    lineas.splice(
-      4,
-      0,
-      `• *Disco (cuota):* ${formatearBytes(disco.usado)} / ${formatearBytes(disco.limite)} (${discoPct.toFixed(1)}%)`
-    )
+    lineas.splice(4, 0, `Disco: ${formatearBytes(disco.usado)} / ${formatearBytes(disco.limite)}`)
   }
 
   await conn.reply(m.chat, lineas.join('\n'), m)
