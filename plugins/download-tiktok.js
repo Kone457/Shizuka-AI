@@ -5,6 +5,8 @@ import path from 'path'
 import { writeFileSync, unlinkSync } from 'fs'
 import { exec } from 'child_process'
 
+const LIMITE_MB = 50
+
 const isUrl = (text) => /^https?:\/\/[^\s]+$/i.test(text)
 
 const isTikTokUrl = (text) => {
@@ -209,7 +211,27 @@ const handler = async (m, { conn, args }) => {
 
     if (!video) throw new Error('No se pudo obtener el archivo de video.')
 
-    await conn.sendFile(m.chat, video, 'tiktok.mp4', text, m)
+    let sizeMB = 0
+    try {
+      const head = await fetch(video, { method: 'HEAD' })
+      sizeMB = Number(head.headers.get('content-length') || 0) / (1024 * 1024)
+    } catch {}
+
+    if (sizeMB > LIMITE_MB) {
+      await conn.sendMessage(
+        m.chat,
+        {
+          document: { url: video },
+          mimetype: 'video/mp4',
+          fileName: 'tiktok.mp4',
+          caption: text
+        },
+        { quoted: m }
+      )
+    } else {
+      await conn.sendFile(m.chat, video, 'tiktok.mp4', text, m)
+    }
+
     await conn.sendMessage(m.chat, { react: { text: '✅', key: m.key } })
     await tryRandomSticker(conn, m.chat, successStickers, fkontak)
   } catch (e) {
