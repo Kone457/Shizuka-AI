@@ -3,6 +3,8 @@ import axios from 'axios'
 import fs from 'fs'
 import { Client } from 'youtubei'
 
+const LIMITE_MB = 50
+
 const youtube = new Client()
 
 const isUrl = (text) => /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\/[^\s]+$/i.test(text)
@@ -209,14 +211,14 @@ const handler = async (m, { conn, command, text }) => {
       selectedItem = videos[0]
       link = selectedItem.url
       const caption = `
-╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
+╭─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╮
 ╭╼☁️ 𝐘𝐎𝐔𝐓𝐔𝐁𝐄 ☁️╮
-├ׁ̟̇❍✎ ❖ ${selectedItem.title || 'YouTube Content'}
-├ׁ̟̇❍✎ ✿ Canal: ${selectedItem.author?.name || 'Desconocido'}
-├ׁ̟̇❍✎ ⏱️ Duración: ${selectedItem.timestamp || 'Desconocido'}
-├ׁ̟̇❍✎ 🔗 Link:
-├ׁ̟̇❍✎ ${link}
-╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯
+├ׁ̟̇❍✎ ❖ ${selectedItem.title || 'YouTube Content'}
+├ׁ̟̇❍✎ ✿ Canal: ${selectedItem.author?.name || 'Desconocido'}
+├ׁ̟̇❍✎ ⏱️ Duración: ${selectedItem.timestamp || 'Desconocido'}
+├ׁ̟̇❍✎ 🔗 Link:
+├ׁ̟̇❍✎ ${link}
+╰─ׅ─ׅ┈ ─๋︩︪─❖─๋︩︪─┈─ׅ─ׅ╯
 `.trim()
       if (selectedItem.thumbnail) {
         try {
@@ -287,6 +289,29 @@ const handler = async (m, { conn, command, text }) => {
         }
       )
     }
+
+    let sizeMB = 0
+    try {
+      const head = await fetch(downloadUrl, { method: 'HEAD' })
+      sizeMB = Number(head.headers.get('content-length') || 0) / (1024 * 1024)
+    } catch {}
+
+    if (sizeMB > LIMITE_MB) {
+      return conn.sendMessage(
+        m.chat,
+        {
+          document: {
+            url: downloadUrl
+          },
+          mimetype: 'video/mp4',
+          fileName: `${cleanTitle || 'video'}.mp4`
+        },
+        {
+          quoted: fkontak
+        }
+      )
+    }
+
     return conn.sendMessage(
       m.chat,
       {
@@ -298,7 +323,7 @@ const handler = async (m, { conn, command, text }) => {
       },
       {
         quoted: fkontak
-        }
+      }
     )
   } catch (e) {
     await conn.sendMessage(m.chat, {
