@@ -17,7 +17,8 @@ function formatearDuracion(segundos) {
   const d = Math.floor(s / 86400)
   const h = Math.floor((s % 86400) / 3600)
   const m = Math.floor((s % 3600) / 60)
-  return [d && `${d}d`, h && `${h}h`, `${m}m`].filter(Boolean).join(' ')
+  const seg = s % 60
+  return [d && `${d}d`, h && `${h}h`, m && `${m}m`, `${seg}s`].filter(Boolean).join(' ')
 }
 
 async function leerArchivoSeguro(ruta) {
@@ -55,16 +56,16 @@ async function obtenerRamContenedor() {
 }
 
 async function obtenerDisco(ruta = process.cwd()) {
-  try {
-    const { stdout } = await execAsync(`df -kP "${ruta}"`)
-    const lineas = stdout.trim().split('\n')
-    const partes = lineas[lineas.length - 1]?.trim().split(/\s+/)
-    if (!partes || partes.length < 4) return null
+  const cuotaGb = Number(process.env.CONTAINER_DISK_GB || 5)
+  const limite = cuotaGb * 1024 ** 3
 
-    const limite = Number(partes[1]) * 1024
-    const usado = Number(partes[2]) * 1024
-    const libre = Number(partes[3]) * 1024
-    return { usado, limite, libre }
+  try {
+    const { stdout } = await execAsync(`du -sb "${ruta}" 2>/dev/null || du -sk "${ruta}"`)
+    const partes = stdout.trim().split(/\s+/)
+    let usado = Number(partes[0])
+    if (stdout.includes('du -sk')) usado *= 1024
+    if (!Number.isFinite(usado) || usado < 0) return null
+    return { usado, limite, cuota: true }
   } catch {
     return null
   }
@@ -96,14 +97,14 @@ let handler = async (m, { conn }) => {
     `• *RAM (${ram.fuente}):* ${formatearBytes(ram.usado)} / ${formatearBytes(ram.limite)} (${ramPct.toFixed(1)}%)`,
     `• *Proceso Node (RSS):* ${formatearBytes(proceso.rss)}`,
     `• *CPU (cores):* ${os.cpus().length} | Load: ${loadAvg}`,
-    `• *Uptime:* ${formatearDuracion(os.uptime())}`
+    `• *Uptime bot:* ${formatearDuracion(process.uptime())}`
   ]
 
   if (disco) {
     lineas.splice(
       4,
       0,
-      `• *Disco:* ${formatearBytes(disco.usado)} / ${formatearBytes(disco.limite)} (${discoPct.toFixed(1)}%)`
+      `• *Disco (cuota):* ${formatearBytes(disco.usado)} / ${formatearBytes(disco.limite)} (${discoPct.toFixed(1)}%)`
     )
   }
 
