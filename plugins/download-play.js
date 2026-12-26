@@ -9,12 +9,21 @@ const youtube = new Client()
 
 const isUrl = (text) => /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\/[^\s]+$/i.test(text)
 
+function formatDuration(seconds) {
+  const s = Number(seconds) || 0
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = s % 60
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+  return `${m}:${String(sec).padStart(2, '0')}`
+}
+
 function normalizeVideo(video) {
   return {
     ...video,
     url: video.url || `https://www.youtube.com/watch?v=${video.id}`,
     thumbnail: typeof video.thumbnail === 'string' ? video.thumbnail : video.thumbnail?.url || video.thumbnails?.[0]?.url || video.image || null,
-    timestamp: video.duration || '',
+    timestamp: formatDuration(video.duration),
     seconds: typeof video.duration === 'number' ? video.duration : 0,
     author: video.author || { name: video.channel?.name || 'Desconocido' }
   }
@@ -314,7 +323,13 @@ const handler = async (m, { conn, command, text }) => {
     let sizeMB = 0
     try {
       const head = await fetch(downloadUrl, { method: 'HEAD' })
-      sizeMB = Number(head.headers.get('content-length') || 0) / (1024 * 1024)
+      let len = Number(head.headers.get('content-length') || 0)
+      if (!len) {
+        const probe = await fetch(downloadUrl, { headers: { Range: 'bytes=0-0' } })
+        const cr = probe.headers.get('content-range')
+        if (cr) len = Number(cr.split('/')[1] || 0)
+      }
+      sizeMB = len / (1024 * 1024)
     } catch {}
 
     if (sizeMB > LIMITE_MB) {
