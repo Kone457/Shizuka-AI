@@ -131,8 +131,12 @@ let handler = async (m, { conn, args }) => {
                 stiker = await sticker(false, query, pack, wm)
             } else {
                 searchMode = true
-                const results = await searchPinterest(query, 5)
+                const results = [...new Set(await searchPinterest(query, 20))]
+                const stickers = []
+                const vistos = new Set()
+
                 for (const url of results) {
+                    if (stickers.length >= 15) break
                     try {
                         const res = await axios.get(url, {
                             responseType: 'arraybuffer',
@@ -142,21 +146,38 @@ let handler = async (m, { conn, args }) => {
                                 referer: 'https://www.pinterest.com/'
                             }
                         })
-                        if (res.status !== 200) continue
-                        const img = Buffer.from(res.data)
-                        const stickerData = await sticker(img, false, pack, wm)
-                        await conn.sendMessage(m.chat, { sticker: stickerData, forwardingScore: 0, isForwarded: false }, { quoted: fkontak })
-                        searchSent = true
-                    } catch {
-                        continue
+                        const data = await sticker(Buffer.from(res.data), false, pack, wm)
+
+                        if (!Buffer.isBuffer(data)) continue
+                        if (data.toString('ascii', 8, 12) !== 'WEBP') continue
+                        if (data.length > 1024 * 1024) continue
+                        const clave = data.toString('base64')
+                        if (vistos.has(clave)) continue
+
+                        vistos.add(clave)
+                        stickers.push({ data })
+                    } catch (e) {
+                        console.error(e)
                     }
+                }
+
+                if (stickers.length) {
+                    await conn.sendMessage(m.chat, {
+                        stickerPack: {
+                            name: query.slice(0, 60),
+                            publisher: getBotConfig(conn, 'packname') || 'Bot',
+                            description: `Stickers de ${query}`,
+                            cover: stickers[0].data,
+                            stickers
+                        }
+                    }, { quoted: fkontak })
+                    searchSent = true
                 }
             }
         }
 
     } catch (e) {
         console.error(e)
-        if (!stiker) stiker = e
     } finally {
         if (stiker) {
             await conn.sendMessage(m.chat, { sticker: stiker, forwardingScore: 0, isForwarded: false }, { quoted: fkontak })
