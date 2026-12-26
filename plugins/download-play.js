@@ -78,6 +78,27 @@ function getDurationSeconds(value) {
 }
 
 async function downloadWithApi(link, isAudio) {
+  if (!isAudio) {
+    try {
+      const videoRes = await fetch(`${api.url}/download/youtube?url=${encodeURIComponent(link)}&apikey=${api.key}`)
+      if (videoRes.ok) {
+        const videoJson = await videoRes.json()
+        if (videoJson.status && videoJson.result?.video) {
+          return {
+            data: {
+              title: videoJson.result.title,
+              thumbnail: videoJson.result.thumbnail,
+              duration: videoJson.result.duration,
+              author: videoJson.result.channel,
+              download: videoJson.result.video
+            },
+            downloadUrl: videoJson.result.video
+          }
+        }
+      }
+    } catch {}
+  }
+
   try {
     const endpoint = isAudio ? 'mp3' : 'mp4'
     const res = await fetch(`${api.url4}/download/${endpoint}?url=${encodeURIComponent(link)}`)
