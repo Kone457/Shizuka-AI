@@ -20,7 +20,7 @@ let handler = async (m, { conn }) => {
     await conn.sendMessage(
       m.chat,
       {
-        document: fs.createReadStream(filePath),
+        document: fs.readFileSync(filePath),
         mimetype: 'application/zip',
         fileName: 'artefacto.zip',
         caption: `*✿ Aquí tienes...*\n\n📌 artefacto.zip\n📦 Tamaño: ${sizeMB} MB`
